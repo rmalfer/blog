@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { Article } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
+import { articleHasCategory, getArticleCategories } from '@/lib/article-meta';
 import {
   Shield,
   Plus,
@@ -25,6 +26,7 @@ import {
   ChevronRight,
   Lock,
   Mail,
+  Play,
 } from 'lucide-react';
 
 const PAGE_SIZE = 50;
@@ -295,8 +297,9 @@ export default function AdminPage() {
         !q ||
         a.title.toLowerCase().includes(q) ||
         a.slug.toLowerCase().includes(q) ||
-        a.category_name.toLowerCase().includes(q);
-      const matchCat = filterCat === 'all' || a.category_slug === filterCat;
+        a.category_name.toLowerCase().includes(q) ||
+        getArticleCategories(a).some((c) => c.name.toLowerCase().includes(q));
+      const matchCat = filterCat === 'all' || articleHasCategory(a, filterCat);
       const matchStatus =
         filterStatus === 'all' ||
         (filterStatus === 'published' ? a.status === 'published' : a.status !== 'published');
@@ -599,6 +602,7 @@ export default function AdminPage() {
             className="px-3 py-2 text-xs font-bold bg-white border border-neutral-300 rounded-lg focus:outline-none focus:border-emerald-500"
           >
             <option value="all">Todas as categorias</option>
+            <option value="especial">Especial</option>
             <option value="inteligencia-artificial">Inteligência Artificial</option>
             <option value="robos-humanoides">Robôs Humanoides</option>
             <option value="saude-biotec">Saúde & Biotec</option>
@@ -738,6 +742,12 @@ export default function AdminPage() {
                                   Autoral
                                 </span>
                               )}
+                              {article.youtube_url && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-black uppercase bg-red-600 text-white px-1.5 py-0.5 rounded shrink-0">
+                                  <Play className="w-2.5 h-2.5 fill-current" />
+                                  Vídeo
+                                </span>
+                              )}
                               <div className="font-bold text-black line-clamp-1">{article.title}</div>
                             </div>
                             <div className="text-xs text-neutral-400 font-mono line-clamp-1">
@@ -746,10 +756,21 @@ export default function AdminPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-3.5 whitespace-nowrap">
-                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
-                          {article.category_name}
-                        </span>
+                      <td className="px-3 py-3.5">
+                        <div className="flex flex-wrap gap-1">
+                          {getArticleCategories(article).map((cat) => (
+                            <span
+                              key={cat.slug}
+                              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap ${
+                                cat.slug === 'especial'
+                                  ? 'bg-neutral-900 text-emerald-400'
+                                  : 'text-emerald-700 bg-emerald-50'
+                              }`}
+                            >
+                              {cat.name}
+                            </span>
+                          ))}
+                        </div>
                       </td>
                       <td className="px-3 py-3.5 whitespace-nowrap">
                         <button

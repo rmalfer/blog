@@ -48,6 +48,7 @@ const CURATED_OVERRIDES: Record<
  */
 export function stripHtml(html: string): string {
   return html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -215,6 +216,7 @@ export function generateImageAlt(article: Article): string {
     'robos-humanoides': 'Registro visual de robótica corporificada e engenharia sobre',
     'saude-biotec': 'Representação de biotecnologia e IA médica sobre',
     'startups-futuro': 'Infográfico e contexto tecnológico sobre',
+    'especial': 'Artigo especial e análise autoral sobre',
   };
 
   const prefix = categoryPrefix[article.category_slug] || 'Representação técnica sobre';
@@ -377,10 +379,16 @@ export function enrichArticleContentWithInternalLinks(
 ): string {
   if (!htmlContent) return '';
 
-  // Remove bloco <ul data-highlights="true"> e marcador data-no-highlights do corpo
+  // Remove bloco <ul data-highlights="true"> e marcadores internos do corpo
+  const preserveExactText = /data-preserve-text=["']true["']/i.test(htmlContent);
   let cleaned = htmlContent
     .replace(/<ul[^>]*data-highlights=["']true["'][^>]*>[\s\S]*?<\/ul>/gi, '')
-    .replace(/<div[^>]*data-no-highlights=["']true["'][^>]*>\s*<\/div>/gi, '');
+    .replace(/<div[^>]*data-no-highlights=["']true["'][^>]*>\s*<\/div>/gi, '')
+    .replace(/<div[^>]*data-preserve-text=["']true["'][^>]*>\s*<\/div>/gi, '');
+
+  if (preserveExactText) {
+    return cleaned;
+  }
 
   // Conta quantos links internos já existem no HTML
   const existingInternalLinks = (cleaned.match(/href=["']\/(?:noticia|categoria)\//gi) || [])

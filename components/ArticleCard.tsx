@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { Article } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import { generateImageAlt, formatLeadSubtitle } from '@/lib/seo';
-import { Clock, User } from 'lucide-react';
+import { getArticleCategories } from '@/lib/article-meta';
+import { Clock, User, Play, Sparkles } from 'lucide-react';
 
 interface ArticleCardProps {
   article: Article;
@@ -13,6 +14,8 @@ interface ArticleCardProps {
 export function ArticleCard({ article, layout = 'horizontal' }: ArticleCardProps) {
   const imageAlt = generateImageAlt(article);
   const shortLead = formatLeadSubtitle(article);
+  const articleCategories = getArticleCategories(article);
+  const hasVideo = Boolean(article.youtube_url);
 
   if (layout === 'vertical') {
     return (
@@ -25,17 +28,47 @@ export function ArticleCard({ article, layout = 'horizontal' }: ArticleCardProps
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               loading="lazy"
             />
-            <span className="absolute top-3 left-3 bg-black text-emerald-400 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded">
-              {article.category_name}
-            </span>
+            <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+              {articleCategories.map((cat) => (
+                <span
+                  key={cat.slug}
+                  className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded ${
+                    cat.slug === 'especial'
+                      ? 'bg-emerald-500 text-black'
+                      : 'bg-black text-emerald-400'
+                  }`}
+                >
+                  {cat.name}
+                </span>
+              ))}
+            </div>
+            {hasVideo && (
+              <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 bg-red-600 text-white text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded shadow">
+                <Play className="w-2.5 h-2.5 fill-current" />
+                <span>Vídeo</span>
+              </span>
+            )}
           </Link>
         )}
 
         <div className="p-5 flex flex-col flex-1">
           {!article.image_url && (
-            <span className="inline-block text-xs font-bold text-emerald-600 uppercase tracking-wider mb-2">
-              {article.category_name}
-            </span>
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              {articleCategories.map((cat) => (
+                <span
+                  key={cat.slug}
+                  className="inline-block text-xs font-bold text-emerald-600 uppercase tracking-wider"
+                >
+                  {cat.name}
+                </span>
+              ))}
+              {hasVideo && (
+                <span className="inline-flex items-center gap-1 bg-red-600 text-white text-[10px] font-black uppercase px-1.5 py-0.5 rounded">
+                  <Play className="w-2.5 h-2.5 fill-current" />
+                  Vídeo
+                </span>
+              )}
+            </div>
           )}
 
           <Link href={`/noticia/${article.slug}`}>
@@ -75,18 +108,38 @@ export function ArticleCard({ article, layout = 'horizontal' }: ArticleCardProps
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 loading="lazy"
               />
+              {hasVideo && (
+                <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 bg-red-600/95 text-white text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded shadow">
+                  <Play className="w-2.5 h-2.5 fill-current" />
+                  <span>Vídeo</span>
+                </span>
+              )}
             </Link>
           </div>
         )}
 
         <div className={`${article.image_url ? 'sm:col-span-8' : 'sm:col-span-12'} order-2 sm:order-1 space-y-2`}>
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/categoria/${article.category_slug}`}
-              className="text-[11px] font-black text-emerald-600 uppercase tracking-wider hover:underline"
-            >
-              {article.category_name}
-            </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {articleCategories.map((cat) => (
+              <Link
+                key={cat.slug}
+                href={`/categoria/${cat.slug}`}
+                className={
+                  cat.slug === 'especial'
+                    ? 'inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider bg-neutral-900 text-emerald-400 hover:bg-emerald-500 hover:text-black px-2 py-0.5 rounded transition-colors'
+                    : 'text-[11px] font-black text-emerald-600 uppercase tracking-wider hover:underline'
+                }
+              >
+                {cat.slug === 'especial' && <Sparkles className="w-2.5 h-2.5" />}
+                <span>{cat.name}</span>
+              </Link>
+            ))}
+            {hasVideo && !article.image_url && (
+              <span className="inline-flex items-center gap-1 bg-red-600 text-white text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded">
+                <Play className="w-2.5 h-2.5 fill-current" />
+                <span>Vídeo</span>
+              </span>
+            )}
           </div>
 
           <Link href={`/noticia/${article.slug}`} className="block">

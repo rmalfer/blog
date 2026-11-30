@@ -1,11 +1,14 @@
 import React from 'react';
-import { getPublishedArticles, getFeaturedArticles, getTrendingArticles } from '@/lib/supabase';
+import { getPublishedArticles, getTrendingArticles } from '@/lib/supabase';
+import { articleHasCategory, getArticleCategories } from '@/lib/article-meta';
+import { formatDate } from '@/lib/utils';
+import { formatLeadSubtitle } from '@/lib/seo';
 import { HeroStory } from '@/components/HeroStory';
 import { ArticleCard } from '@/components/ArticleCard';
 import { Sidebar } from '@/components/Sidebar';
 import { AdSenseSlot } from '@/components/AdSenseSlot';
 import Link from 'next/link';
-import { Bot, Cpu, Sparkles, ArrowRight, Search, X } from 'lucide-react';
+import { Bot, Cpu, Sparkles, ArrowRight, Search, X, Play, Clock } from 'lucide-react';
 
 export const revalidate = 60; // Revalida a cada 60 segundos no Vercel
 
@@ -17,10 +20,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const resolvedParams = searchParams ? await searchParams : {};
   const searchQuery = resolvedParams?.q?.trim() || '';
 
-  const dbArticles = await getPublishedArticles({
-    limit: searchQuery ? 24 : 24,
-    searchQuery: searchQuery || undefined,
-  });
+  const [dbArticles, trending, especialArticles] = await Promise.all([
+    getPublishedArticles({
+      limit: searchQuery ? 24 : 24,
+      searchQuery: searchQuery || undefined,
+    }),
+    getTrendingArticles(5),
+    searchQuery ? Promise.resolve([]) : getPublishedArticles({ categorySlug: 'especial', limit: 4 }),
+  ]);
   const articles = dbArticles;
 
   const featured = articles.filter((a) => a.is_featured);
@@ -29,11 +36,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const feedArticles = searchQuery
     ? articles
     : articles.filter((a) => !heroIds.has(a.id || a.slug));
-  const trending = await getTrendingArticles(5);
+
+  const latestEspecial = especialArticles[0] || null;
+  const moreEspecial = especialArticles.slice(1, 4);
 
   // Destaques de Robôs Humanoides
   const humanoidArticles = articles.filter(
-    (a) => a.category_slug === 'robos-humanoides'
+    (a) => articleHasCategory(a, 'robos-humanoides')
   ).slice(0, 3);
 
   return (
@@ -68,6 +77,114 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
       {/* Leaderboard AdSense Top Banner */}
       <AdSenseSlot slotId="728x90_top" format="horizontal" label="PUBLICIDADE" />
+
+      {/* Destaque da Área Especial (último artigo por data) */}
+      {!searchQuery && latestEspecial && (
+        <section className="bg-gradient-to-br from-neutral-950 via-neutral-900 to-black text-white rounded-2xl p-6 sm:p-8 border border-neutral-800 border-l-4 border-l-emerald-500 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 mb-6 border-b border-neutral-800">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-emerald-400 text-xs font-black uppercase tracking-widest mb-1">
+                <Sparkles className="w-4 h-4" />
+                <span>Área Especial • Mais Recente</span>
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                Artigos & Vídeos Exclusivos por Riccardo Malfer
+              </h2>
+            </div>
+            <Link
+              href="/categoria/especial"
+              className="inline-flex items-center gap-2 text-xs font-extrabold text-black bg-emerald-500 hover:bg-emerald-400 uppercase tracking-wider px-4 py-2.5 rounded-lg transition-colors self-start sm:self-auto shrink-0"
+            >
+              <span>Ver toda a área Especial</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <Link
+              href={`/noticia/${latestEspecial.slug}`}
+              className="lg:col-span-7 group grid grid-cols-1 sm:grid-cols-12 gap-5 items-center bg-neutral-900/80 border border-neutral-800 hover:border-emerald-500/60 rounded-xl p-4 transition-all"
+            >
+              {latestEspecial.image_url && (
+                <div className="sm:col-span-5 relative aspect-[16/10] w-full overflow-hidden rounded-lg bg-neutral-800">
+                  <img
+                    src={latestEspecial.image_url}
+                    alt={latestEspecial.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
+                  />
+                  {latestEspecial.youtube_url && (
+                    <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 bg-red-600 text-white text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded shadow">
+                      <Play className="w-2.5 h-2.5 fill-current" />
+                      <span>Vídeo</span>
+                    </span>
+                  )}
+                </div>
+              )}
+              <div className={`${latestEspecial.image_url ? 'sm:col-span-7' : 'sm:col-span-12'} space-y-2.5`}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {getArticleCategories(latestEspecial).map((cat) => (
+                    <span
+                      key={cat.slug}
+                      className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
+                        cat.slug === 'especial'
+                          ? 'bg-emerald-500 text-black'
+                          : 'bg-neutral-800 text-emerald-400'
+                      }`}
+                    >
+                      {cat.name}
+                    </span>
+                  ))}
+                </div>
+                <h3 className="text-lg sm:text-xl font-black text-white group-hover:text-emerald-400 transition-colors leading-snug">
+                  {latestEspecial.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-neutral-400 line-clamp-2 leading-relaxed">
+                  {formatLeadSubtitle(latestEspecial)}
+                </p>
+                <div className="flex items-center gap-3 text-[11px] text-neutral-400 pt-1">
+                  <span>{formatDate(latestEspecial.published_at)}</span>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-emerald-500" />
+                    {latestEspecial.reading_time || '3 min de leitura'}
+                  </span>
+                </div>
+              </div>
+            </Link>
+
+            {moreEspecial.length > 0 && (
+              <div className="lg:col-span-5 divide-y divide-neutral-800">
+                {moreEspecial.map((item) => (
+                  <Link
+                    key={item.id || item.slug}
+                    href={`/noticia/${item.slug}`}
+                    className="group py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-1">
+                        <span>{item.category_name}</span>
+                        <span className="text-neutral-600">•</span>
+                        <span className="text-neutral-400">{formatDate(item.published_at)}</span>
+                        {item.youtube_url && (
+                          <span className="inline-flex items-center gap-0.5 bg-red-600 text-white px-1.5 py-0.2 rounded text-[9px] font-black">
+                            <Play className="w-2 h-2 fill-current" />
+                            VÍDEO
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="text-sm font-bold text-neutral-100 group-hover:text-emerald-400 transition-colors line-clamp-2 leading-snug">
+                        {item.title}
+                      </h4>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-neutral-600 group-hover:text-emerald-400 shrink-0 mt-1 transition-colors" />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Main Feed + Sidebar Grid (8 cols + 4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
@@ -130,6 +247,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 >
                   <Cpu className="w-3.5 h-3.5 text-emerald-500" />
                   <span>Mais em Robôs Humanoides</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+                <Link
+                  href="/categoria/especial"
+                  className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider bg-black hover:bg-emerald-500 hover:text-black text-emerald-400 px-4 py-2.5 rounded-lg transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Área Especial</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>

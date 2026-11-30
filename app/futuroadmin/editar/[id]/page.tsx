@@ -5,14 +5,11 @@ import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Article } from '@/lib/types';
 import { calculateReadingTime } from '@/lib/utils';
-import { ArrowLeft, Save, ExternalLink } from 'lucide-react';
+import { PORTAL_CATEGORIES, extractYouTubeId } from '@/lib/article-meta';
+import { YouTubeEmbed } from '@/components/YouTubeEmbed';
+import { ArrowLeft, Save, ExternalLink, Play } from 'lucide-react';
 
-const CATEGORIES = [
-  { name: 'Inteligência Artificial', slug: 'inteligencia-artificial' },
-  { name: 'Robôs Humanoides', slug: 'robos-humanoides' },
-  { name: 'Saúde & Biotec', slug: 'saude-biotec' },
-  { name: 'Startups & Futuro', slug: 'startups-futuro' },
-];
+const CATEGORIES = PORTAL_CATEGORIES;
 
 export default function EditarArtigoPage() {
   const router = useRouter();
@@ -25,6 +22,8 @@ export default function EditarArtigoPage() {
   const [excerpt, setExcerpt] = useState('');
   const [content, setContent] = useState('');
   const [categorySlug, setCategorySlug] = useState('inteligencia-artificial');
+  const [additionalCategories, setAdditionalCategories] = useState<string[]>([]);
+  const [youtubeUrl, setYoutubeUrl] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
@@ -57,6 +56,8 @@ export default function EditarArtigoPage() {
         setExcerpt(art.excerpt || '');
         setContent(art.content);
         setCategorySlug(art.category_slug);
+        setAdditionalCategories(art.additional_categories || []);
+        setYoutubeUrl(art.youtube_url || '');
         setImageUrl(art.image_url || '');
         setSourceUrl(art.source_url || '');
         setIsFeatured(art.is_featured);
@@ -67,6 +68,12 @@ export default function EditarArtigoPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const toggleAdditionalCategory = (catSlug: string) => {
+    setAdditionalCategories((prev) =>
+      prev.includes(catSlug) ? prev.filter((s) => s !== catSlug) : [...prev, catSlug]
+    );
   };
 
   const handleUpdate = async (e: React.FormEvent) => {
@@ -88,6 +95,8 @@ export default function EditarArtigoPage() {
         content,
         category_name: selectedCategory?.name || 'Inteligência Artificial',
         category_slug: categorySlug,
+        additional_categories: additionalCategories.filter((s) => s !== categorySlug),
+        youtube_url: youtubeUrl.trim() || null,
         image_url: imageUrl || null,
         source_url: sourceUrl || null,
         status,
@@ -188,11 +197,15 @@ export default function EditarArtigoPage() {
 
           <div className="space-y-2">
             <label className="text-xs font-black uppercase tracking-wider text-neutral-700">
-              Categoria *
+              Categoria Principal *
             </label>
             <select
               value={categorySlug}
-              onChange={(e) => setCategorySlug(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setCategorySlug(next);
+                setAdditionalCategories((prev) => prev.filter((s) => s !== next));
+              }}
               className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-lg text-sm font-semibold focus:outline-none focus:border-emerald-500"
             >
               {CATEGORIES.map((cat) => (
@@ -202,6 +215,62 @@ export default function EditarArtigoPage() {
               ))}
             </select>
           </div>
+        </div>
+
+        <div className="space-y-2 p-4 bg-neutral-50 border border-neutral-200 rounded-xl">
+          <label className="text-xs font-black uppercase tracking-wider text-neutral-700 block">
+            Categorias Adicionais (opcional — mesmo link /noticia/{slug})
+          </label>
+          <p className="text-[11px] text-neutral-500">
+            Marque outras categorias em que este artigo também deve aparecer (por exemplo, Especial).
+          </p>
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            {CATEGORIES.filter((c) => c.slug !== categorySlug).map((cat) => {
+              const checked = additionalCategories.includes(cat.slug);
+              return (
+                <label
+                  key={cat.slug}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                    checked
+                      ? 'bg-emerald-500/15 border-emerald-500 text-emerald-950'
+                      : 'bg-white border-neutral-300 text-neutral-700 hover:border-neutral-400'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleAdditionalCategory(cat.slug)}
+                    className="w-3.5 h-3.5 text-emerald-600 rounded"
+                  />
+                  <span>{cat.name}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-xs font-black uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
+            <Play className="w-3.5 h-3.5 text-red-600 fill-current" />
+            <span>Vídeo do YouTube (opcional)</span>
+          </label>
+          <input
+            type="url"
+            value={youtubeUrl}
+            onChange={(e) => setYoutubeUrl(e.target.value)}
+            placeholder="https://www.youtube.com/watch?v=... ou https://youtu.be/..."
+            className="w-full px-3 py-2 bg-neutral-50 border border-neutral-300 rounded-lg text-xs focus:outline-none focus:border-emerald-500"
+          />
+          {youtubeUrl.trim() && !extractYouTubeId(youtubeUrl) && (
+            <p className="text-xs text-amber-700 font-semibold">
+              Link do YouTube não reconhecido. Use um link completo do YouTube (watch?v= ou youtu.be/).
+            </p>
+          )}
+          {extractYouTubeId(youtubeUrl) && (
+            <div className="pt-1">
+              <YouTubeEmbed url={youtubeUrl} title={title || 'Pré-visualização do vídeo'} />
+            </div>
+          )}
         </div>
 
         <div className="space-y-2">

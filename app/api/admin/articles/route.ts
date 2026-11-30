@@ -2,12 +2,15 @@ import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { getAdminSession } from '@/lib/admin-auth';
 import { supabaseAdmin } from '@/lib/supabase';
+import { embedArticleMeta, hydrateArticle, parseArticleMeta } from '@/lib/article-meta';
+import { Article } from '@/lib/types';
 
 function revalidatePortalRoutes(slugs: string[] = [], categories: string[] = []) {
   try {
     revalidatePath('/', 'layout');
     revalidatePath('/');
     revalidatePath('/sitemap.xml');
+    revalidatePath('/especial');
     for (const cat of new Set(categories.filter(Boolean))) {
       revalidatePath(`/categoria/${cat}`);
     }
@@ -38,7 +41,7 @@ export async function GET(request: Request) {
     if (error || !data) {
       return NextResponse.json({ error: 'Matéria não encontrada.' }, { status: 404 });
     }
-    return NextResponse.json({ article: data });
+    return NextResponse.json({ article: hydrateArticle(data as Article) });
   }
 
   // Carrega todos os artigos (ativos e inativos) sem perder registros
@@ -52,7 +55,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ articles: data || [] });
+  return NextResponse.json({
+    articles: ((data as Article[]) || []).map(hydrateArticle),
+  });
 }
 
 export async function POST(request: Request) {
@@ -63,9 +68,20 @@ export async function POST(request: Request) {
 
   try {
     const payload = await request.json();
+    const { additional_categories, categories: _ignoredCategories, youtube_url, ...dbPayload } =
+      payload;
+
+    if (typeof dbPayload.content === 'string') {
+      dbPayload.content = embedArticleMeta(dbPayload.content, {
+        primaryCategorySlug: dbPayload.category_slug || 'inteligencia-artificial',
+        additionalCategories: Array.isArray(additional_categories) ? additional_categories : [],
+        youtubeUrl: typeof youtube_url === 'string' ? youtube_url : null,
+      });
+    }
+
     const { data, error } = await supabaseAdmin
       .from('articles')
-      .insert([payload])
+      .insert([dbPayload])
       .select('*')
       .single();
 
@@ -73,8 +89,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    revalidatePortalRoutes([data.slug], [data.category_slug]);
-    return NextResponse.json({ article: data }, { status: 201 });
+    const hydrated = hydrateArticle(data as Article);
+    revalidatePortalRoutes([hydrated.slug], hydrated.categories || [hydrated.category_slug]);
+    return NextResponse.json({ article: hydrated }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Erro ao criar artigo' }, { status: 400 });
   }
@@ -134,8 +151,57 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Informe id e updates ou ids.' }, { status: 400 });
     }
 
+    const { data: existingRow } = await supabaseAdmin
+      .from('articles')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    const oldMeta = existingRow
+      ? parseArticleMeta(existingRow.content || '', existingRow.category_slug)
+      : null;
+
+    const {
+      additional_categories,
+      categories: _ignoredCategories,
+      youtube_url,
+      ...dbUpdates
+    } = updates;
+
+    const hasMetaChange =
+      typeof dbUpdates.content === 'string' ||
+      additional_categories !== undefined ||
+      youtube_url !== undefined;
+
+    if (hasMetaChange) {
+      const baseContent =
+        typeof dbUpdates.content === 'string'
+          ? dbUpdates.content
+          : oldMeta?.cleanContent || '';
+      const primaryCat =
+        dbUpdates.category_slug || existingRow?.category_slug || 'inteligencia-artificial';
+      const nextExtras =
+        additional_categories !== undefined
+          ? Array.isArray(additional_categories)
+            ? additional_categories
+            : []
+          : oldMeta?.additionalCategories || [];
+      const nextYoutube =
+        youtube_url !== undefined
+          ? typeof youtube_url === 'string'
+            ? youtube_url
+            : null
+          : oldMeta?.youtubeUrl || null;
+
+      dbUpdates.content = embedArticleMeta(baseContent, {
+        primaryCategorySlug: primaryCat,
+        additionalCategories: nextExtras,
+        youtubeUrl: nextYoutube,
+      });
+    }
+
     const safeUpdates = {
-      ...updates,
+      ...dbUpdates,
       updated_at: new Date().toISOString(),
     };
 
@@ -150,8 +216,13 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    revalidatePortalRoutes([data.slug], [data.category_slug]);
-    return NextResponse.json({ article: data });
+    const hydrated = hydrateArticle(data as Article);
+    const catsToRevalidate = [
+      ...(oldMeta?.allCategories || []),
+      ...(hydrated.categories || [hydrated.category_slug]),
+    ];
+    revalidatePortalRoutes([existingRow?.slug || '', hydrated.slug], catsToRevalidate);
+    return NextResponse.json({ article: hydrated });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Erro ao atualizar artigo' }, { status: 400 });
   }
@@ -171,7 +242,7 @@ export async function DELETE(request: Request) {
 
   const { data: existing } = await supabaseAdmin
     .from('articles')
-    .select('slug, category_slug')
+    .select('slug, category_slug, content')
     .eq('id', id)
     .single();
 
@@ -181,7 +252,8 @@ export async function DELETE(request: Request) {
   }
 
   if (existing) {
-    revalidatePortalRoutes([existing.slug], [existing.category_slug]);
+    const meta = parseArticleMeta(existing.content || '', existing.category_slug);
+    revalidatePortalRoutes([existing.slug], meta.allCategories);
   } else {
     revalidatePortalRoutes();
   }

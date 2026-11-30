@@ -7,6 +7,9 @@ export interface Article {
   category_id?: string | null;
   category_name: string;
   category_slug: string;
+  additional_categories?: string[];
+  categories?: string[];
+  youtube_url?: string | null;
   image_url: string | null;
   source_url: string | null;
   author_name: string;

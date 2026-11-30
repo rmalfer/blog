@@ -22,7 +22,14 @@ import { ShareButtons } from '@/components/ShareButtons';
 import { AdSenseSlot } from '@/components/AdSenseSlot';
 import { Sidebar } from '@/components/Sidebar';
 import { ArticleCard } from '@/components/ArticleCard';
-import { Clock, ExternalLink, Sparkles, ChevronRight } from 'lucide-react';
+import { YouTubeEmbed } from '@/components/YouTubeEmbed';
+import {
+  getArticleCategories,
+  getYouTubeEmbedUrl,
+  getYouTubeThumbnailUrl,
+  getYouTubeWatchUrl,
+} from '@/lib/article-meta';
+import { Clock, ExternalLink, Sparkles, ChevronRight, Play } from 'lucide-react';
 
 interface ArticlePageProps {
   params: Promise<{ slug: string }>;
@@ -140,7 +147,18 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       : `${siteUrl}${article.image_url.startsWith('/') ? '' : '/'}${article.image_url}`
     : `${siteUrl}/icon.svg`;
 
-  const jsonLdArticle = {
+  const articleCategories = getArticleCategories(article);
+  const youtubeEmbedUrl = getYouTubeEmbedUrl(article.youtube_url);
+  const youtubeWatchUrl = getYouTubeWatchUrl(article.youtube_url);
+  const youtubeThumbUrl = getYouTubeThumbnailUrl(article.youtube_url);
+  const isVideoThumbnailCover = Boolean(
+    article.image_url &&
+      (article.image_url.includes('/video-') ||
+        article.image_url.includes('img.youtube.com') ||
+        article.image_url.includes('thumbnail-with-play-button'))
+  );
+
+  const jsonLdArticle: Record<string, any> = {
     '@context': 'https://schema.org',
     '@type': ['NewsArticle', 'TechArticle'],
     headline: article.title,
@@ -149,7 +167,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     image: [absoluteImageUrl],
     datePublished: publishedIso,
     dateModified: modifiedIso,
-    articleSection: article.category_name,
+    articleSection: articleCategories.map((c) => c.name),
     inLanguage: 'pt-BR',
     isAccessibleForFree: true,
     wordCount,
@@ -173,6 +191,18 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       '@id': canonicalUrl,
     },
   };
+
+  if (youtubeEmbedUrl) {
+    jsonLdArticle.video = {
+      '@type': 'VideoObject',
+      name: article.title,
+      description: leadSubtitle,
+      thumbnailUrl: [youtubeThumbUrl || absoluteImageUrl],
+      uploadDate: publishedIso,
+      embedUrl: youtubeEmbedUrl,
+      contentUrl: youtubeWatchUrl || article.youtube_url,
+    };
+  }
 
   const jsonLdBreadcrumb = {
     '@context': 'https://schema.org',
@@ -236,12 +266,28 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         <article className="lg:col-span-8 space-y-8">
           {/* Header */}
           <div className="space-y-4">
-            <Link
-              href={`/categoria/${article.category_slug}`}
-              className="inline-block bg-emerald-500 text-black text-xs font-black uppercase tracking-wider px-3 py-1 rounded"
-            >
-              {article.category_name}
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {articleCategories.map((cat) => (
+                <Link
+                  key={cat.slug}
+                  href={`/categoria/${cat.slug}`}
+                  className={`inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider px-3 py-1 rounded transition-colors ${
+                    cat.slug === 'especial'
+                      ? 'bg-black text-emerald-400 hover:bg-neutral-800'
+                      : 'bg-emerald-500 text-black hover:bg-emerald-400'
+                  }`}
+                >
+                  {cat.slug === 'especial' && <Sparkles className="w-3 h-3" />}
+                  <span>{cat.name}</span>
+                </Link>
+              ))}
+              {youtubeEmbedUrl && (
+                <span className="inline-flex items-center gap-1 bg-red-600 text-white text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded">
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Com Vídeo</span>
+                </span>
+              )}
+            </div>
 
             <h1 className="text-3xl sm:text-5xl font-black text-black tracking-tight leading-[1.12]">
               {article.title}
@@ -284,8 +330,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             <ShareButtons title={article.title} />
           </div>
 
-          {/* Featured Image */}
-          {article.image_url && (
+          {/* Featured Image (exibida quando não há vídeo ou quando a capa é distinta do thumbnail do vídeo) */}
+          {article.image_url && (!youtubeEmbedUrl || !isVideoThumbnailCover) && (
             <figure className="space-y-2">
               <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-neutral-100 shadow-sm">
                 <img
@@ -302,6 +348,11 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                   : 'Reprodução / Divulgação'}
               </figcaption>
             </figure>
+          )}
+
+          {/* YouTube Video Player (quando o artigo possui vídeo do YouTube) */}
+          {youtubeEmbedUrl && (
+            <YouTubeEmbed url={article.youtube_url} title={article.title} />
           )}
 
           {/* Destaques da Notícia (Bullet Points para SEO / GEO / Featured Snippets) */}

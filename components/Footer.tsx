@@ -94,6 +94,12 @@ export function Footer() {
                   <ArrowUpRight className="w-3.5 h-3.5 text-neutral-600" />
                 </Link>
               </li>
+              <li>
+                <Link href="/categoria/especial" className="text-emerald-400 hover:text-emerald-300 font-semibold transition-colors flex items-center justify-between">
+                  <span>Especial</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-500" />
+                </Link>
+              </li>
             </ul>
           </div>
 

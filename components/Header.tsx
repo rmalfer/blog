@@ -3,14 +3,15 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Search, Menu, X, Bot, ChevronRight } from 'lucide-react';
+import { Search, Menu, X, Bot, ChevronRight, Sparkles } from 'lucide-react';
 
 const NAV_LINKS = [
-  { label: 'Início', href: '/' },
-  { label: 'Inteligência Artificial', href: '/categoria/inteligencia-artificial' },
-  { label: 'Robôs Humanoides', href: '/categoria/robos-humanoides' },
-  { label: 'Saúde & Biotec', href: '/categoria/saude-biotec' },
-  { label: 'Startups & Futuro', href: '/categoria/startups-futuro' },
+  { label: 'Início', href: '/', isSpecial: false },
+  { label: 'Inteligência Artificial', href: '/categoria/inteligencia-artificial', isSpecial: false },
+  { label: 'Robôs Humanoides', href: '/categoria/robos-humanoides', isSpecial: false },
+  { label: 'Saúde & Biotec', href: '/categoria/saude-biotec', isSpecial: false },
+  { label: 'Startups & Futuro', href: '/categoria/startups-futuro', isSpecial: false },
+  { label: 'Especial', href: '/categoria/especial', isSpecial: true },
 ];
 
 export function Header() {
@@ -172,13 +173,16 @@ export function Header() {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`transition-colors relative py-1 ${
+                className={`transition-colors relative py-1 inline-flex items-center gap-1.5 ${
                   isActive
                     ? 'text-emerald-600 border-b-2 border-emerald-500 font-extrabold'
-                    : 'text-neutral-700 hover:text-black'
+                    : link.isSpecial
+                      ? 'text-black hover:text-emerald-600 font-extrabold'
+                      : 'text-neutral-700 hover:text-black'
                 }`}
               >
-                {link.label}
+                {link.isSpecial && <Sparkles className="w-3.5 h-3.5 text-emerald-500" />}
+                <span>{link.label}</span>
               </Link>
             );
           })}
@@ -199,7 +203,10 @@ export function Header() {
                   isActive ? 'text-emerald-600' : 'text-neutral-800'
                 }`}
               >
-                <span>{link.label}</span>
+                <span className="inline-flex items-center gap-2">
+                  {link.isSpecial && <Sparkles className="w-4 h-4 text-emerald-500" />}
+                  {link.label}
+                </span>
                 <ChevronRight className="w-4 h-4 text-neutral-400" />
               </Link>
             );

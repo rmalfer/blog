@@ -7,7 +7,7 @@ import { SITE_URL } from '@/lib/utils';
 import { ArticleCard } from '@/components/ArticleCard';
 import { Sidebar } from '@/components/Sidebar';
 import { AdSenseSlot } from '@/components/AdSenseSlot';
-import { Cpu, Bot, HeartPulse, Rocket, Folder, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Cpu, Bot, HeartPulse, Rocket, Sparkles, Folder, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface CategoryPageProps {
   params: Promise<{ slug: string }>;
@@ -21,6 +21,7 @@ const CATEGORY_ICONS: Record<string, any> = {
   'robos-humanoides': Cpu,
   'saude-biotec': HeartPulse,
   'startups-futuro': Rocket,
+  'especial': Sparkles,
 };
 
 export async function generateMetadata({
@@ -93,7 +94,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       <div className="bg-neutral-950 text-white rounded-2xl p-8 sm:p-10 border-b-4 border-emerald-500">
         <div className="inline-flex items-center gap-2 bg-emerald-500 text-black text-xs font-black uppercase tracking-wider px-3 py-1 rounded mb-3">
           <IconComponent className="w-3.5 h-3.5" />
-          <span>Categoria • {totalArticles} reportagens</span>
+          <span>
+            {slug === 'especial'
+              ? `Área Especial • ${totalArticles} ${totalArticles === 1 ? 'artigo' : 'artigos'}`
+              : `Categoria • ${totalArticles} reportagens`}
+          </span>
         </div>
         <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
           {category.name}

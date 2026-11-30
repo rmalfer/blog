@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next';
 import { getPublishedArticles, getCategories } from '@/lib/supabase';
+import { articleHasCategory } from '@/lib/article-meta';
 import { SITE_URL } from '@/lib/utils';
 
 const siteUrl = SITE_URL;
@@ -50,9 +51,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   const categoryRoutes: MetadataRoute.Sitemap = categories
-    .filter((cat) => articles.some((a) => a.category_slug === cat.slug))
+    .filter((cat) => articles.some((a) => articleHasCategory(a, cat.slug)))
     .map((cat) => {
-      const latestInCat = articles.find((a) => a.category_slug === cat.slug);
+      const latestInCat = articles.find((a) => articleHasCategory(a, cat.slug));
       const catLastMod = latestInCat
         ? new Date(latestInCat.updated_at || latestInCat.published_at)
         : latestArticleDate;

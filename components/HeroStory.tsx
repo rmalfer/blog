@@ -4,7 +4,8 @@ import Image from 'next/image';
 import { Article } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import { generateImageAlt, formatLeadSubtitle } from '@/lib/seo';
-import { Clock, User } from 'lucide-react';
+import { getArticleCategories } from '@/lib/article-meta';
+import { Clock, User, Play } from 'lucide-react';
 
 interface HeroStoryProps {
   articles: Article[];
@@ -36,9 +37,26 @@ export function HeroStory({ articles }: HeroStoryProps) {
                   <span className="text-xl font-mono">Um Futuro Próximo</span>
                 </div>
               )}
-              <div className="absolute top-4 left-4 bg-emerald-500 text-black text-xs font-black uppercase tracking-wider px-3 py-1 rounded shadow-md">
-                {mainStory.category_name}
+              <div className="absolute top-4 left-4 flex flex-wrap items-center gap-2">
+                {getArticleCategories(mainStory).map((cat) => (
+                  <span
+                    key={cat.slug}
+                    className={`text-xs font-black uppercase tracking-wider px-3 py-1 rounded shadow-md ${
+                      cat.slug === 'especial'
+                        ? 'bg-black text-emerald-400 border border-emerald-500/40'
+                        : 'bg-emerald-500 text-black'
+                    }`}
+                  >
+                    {cat.name}
+                  </span>
+                ))}
               </div>
+              {mainStory.youtube_url && (
+                <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 bg-red-600 text-white text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded shadow-md">
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Vídeo</span>
+                </span>
+              )}
             </div>
 
             <div className="space-y-3">

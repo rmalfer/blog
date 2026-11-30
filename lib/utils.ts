@@ -57,7 +57,12 @@ export function generateSlug(text: string): string {
 
 export function calculateReadingTime(text: string): string {
   const wordsPerMinute = 200;
-  const wordCount = text.replace(/<[^>]*>/g, '').split(/\s+/).length;
+  const wordCount = text
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
   const minutes = Math.ceil(wordCount / wordsPerMinute);
   return `${Math.max(1, minutes)} min de leitura`;
 }

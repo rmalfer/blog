@@ -75,7 +75,7 @@ export default function SobrePage() {
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <a
-                href="https://linkedin.com/in/rmalfer"
+                href="https://www.linkedin.com/in/malfer/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-black bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 rounded-lg no-underline transition-colors"

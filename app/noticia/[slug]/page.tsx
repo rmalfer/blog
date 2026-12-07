@@ -177,7 +177,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       jobTitle: article.author_role || 'Editor & Especialista em IA',
       url: `${siteUrl}/sobre`,
       image: `${siteUrl}/images/author/riccardo-malfer.webp`,
-      sameAs: ['https://linkedin.com/in/rmalfer', 'https://twitter.com/rmalfer'],
+      sameAs: ['https://www.linkedin.com/in/malfer/', 'https://twitter.com/rmalfer'],
     },
     publisher: {
       '@type': 'NewsMediaOrganization',
@@ -446,7 +446,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                 </Link>
                 <span className="text-neutral-600">•</span>
                 <a
-                  href="https://linkedin.com/in/rmalfer"
+                  href="https://www.linkedin.com/in/malfer/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-xs font-bold text-neutral-300 hover:text-emerald-400 transition-colors"

@@ -81,14 +81,14 @@ export default function RootLayout({
     name: 'Um Futuro Próximo',
     url: siteUrl,
     logo: `${siteUrl}/icon.svg`,
-    sameAs: ['https://twitter.com/rmalfer', 'https://linkedin.com/in/rmalfer'],
+    sameAs: ['https://twitter.com/rmalfer', 'https://www.linkedin.com/in/malfer/'],
     founder: {
       '@type': 'Person',
       name: 'Riccardo Malfer',
       jobTitle: 'Editor-Chefe & Especialista em IA',
       url: `${siteUrl}/sobre`,
       image: `${siteUrl}/images/author/riccardo-malfer.webp`,
-      sameAs: ['https://linkedin.com/in/rmalfer', 'https://twitter.com/rmalfer'],
+      sameAs: ['https://www.linkedin.com/in/malfer/', 'https://twitter.com/rmalfer'],
     },
     contactPoint: {
       '@type': 'ContactPoint',

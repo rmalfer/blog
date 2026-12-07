@@ -86,7 +86,7 @@ export function Sidebar({ trendingArticles = [] }: SidebarProps) {
             Perfil Editorial
           </Link>
           <a
-            href="https://linkedin.com/in/rmalfer"
+            href="https://www.linkedin.com/in/malfer/"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-[11px] font-bold text-neutral-700 bg-white hover:bg-neutral-100 px-2.5 py-1 rounded border border-neutral-200 transition-colors"

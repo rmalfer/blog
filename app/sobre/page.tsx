@@ -56,9 +56,13 @@ export default function SobrePage() {
 
         <h2>Sobre o Fundador e Editor-Chefe</h2>
         <div className="bg-neutral-950 text-white rounded-2xl p-6 sm:p-8 my-6 border-l-4 border-emerald-500 flex flex-col sm:flex-row gap-6 items-start sm:items-center">
-          <div className="w-20 h-20 rounded-full bg-emerald-500 text-black font-black text-3xl flex items-center justify-center shrink-0">
-            RM
-          </div>
+          <img
+            src="/images/author/riccardo-malfer.webp"
+            alt="Riccardo Malfer — Fundador e Editor-Chefe do portal Um Futuro Próximo"
+            width={96}
+            height={96}
+            className="w-24 h-24 rounded-full object-cover border-2 border-emerald-500 shrink-0 shadow-md m-0"
+          />
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               <h3 className="text-xl font-black text-white m-0">Riccardo Malfer</h3>

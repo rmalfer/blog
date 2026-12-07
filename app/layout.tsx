@@ -86,6 +86,9 @@ export default function RootLayout({
       '@type': 'Person',
       name: 'Riccardo Malfer',
       jobTitle: 'Editor-Chefe & Especialista em IA',
+      url: `${siteUrl}/sobre`,
+      image: `${siteUrl}/images/author/riccardo-malfer.webp`,
+      sameAs: ['https://linkedin.com/in/rmalfer', 'https://twitter.com/rmalfer'],
     },
     contactPoint: {
       '@type': 'ContactPoint',

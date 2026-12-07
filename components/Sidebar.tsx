@@ -61,9 +61,13 @@ export function Sidebar({ trendingArticles = [] }: SidebarProps) {
       {/* Card Autor: Riccardo Malfer */}
       <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-5 space-y-3">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-full bg-black text-emerald-400 font-bold text-lg flex items-center justify-center border-2 border-emerald-500 shrink-0">
-            RM
-          </div>
+          <img
+            src="/images/author/riccardo-malfer.webp"
+            alt="Riccardo Malfer"
+            width={56}
+            height={56}
+            className="w-14 h-14 rounded-full object-cover border-2 border-emerald-500 shrink-0"
+          />
           <div>
             <Link href="/sobre" className="text-sm font-black text-black hover:text-emerald-600 transition-colors">
               Riccardo Malfer

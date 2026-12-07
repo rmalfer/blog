@@ -176,6 +176,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       name: article.author_name || 'Riccardo Malfer',
       jobTitle: article.author_role || 'Editor & Especialista em IA',
       url: `${siteUrl}/sobre`,
+      image: `${siteUrl}/images/author/riccardo-malfer.webp`,
+      sameAs: ['https://linkedin.com/in/rmalfer', 'https://twitter.com/rmalfer'],
     },
     publisher: {
       '@type': 'NewsMediaOrganization',
@@ -302,9 +304,13 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             {/* Author Meta Card */}
             <div className="flex flex-wrap items-center justify-between gap-4 py-4 border-t border-neutral-200">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-full bg-black text-emerald-400 font-bold text-base flex items-center justify-center border-2 border-emerald-500">
-                  RM
-                </div>
+                <img
+                  src="/images/author/riccardo-malfer.webp"
+                  alt={article.author_name || 'Riccardo Malfer'}
+                  width={44}
+                  height={44}
+                  className="w-11 h-11 rounded-full object-cover border-2 border-emerald-500 shrink-0"
+                />
                 <div>
                   <div className="text-sm font-black text-black flex items-center gap-1.5">
                     <Link href="/sobre" className="hover:text-emerald-600 transition-colors">
@@ -409,9 +415,13 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
           {/* Author Bio Box */}
           <div className="bg-black text-white rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center gap-6 my-12 border-b-4 border-emerald-500">
-            <div className="w-16 h-16 rounded-full bg-emerald-500 text-black font-black text-2xl flex items-center justify-center shrink-0">
-              RM
-            </div>
+            <img
+              src="/images/author/riccardo-malfer.webp"
+              alt="Riccardo Malfer — Editor do Portal Um Futuro Próximo"
+              width={80}
+              height={80}
+              className="w-20 h-20 rounded-full object-cover border-2 border-emerald-500 shrink-0 shadow-md"
+            />
             <div className="space-y-2">
               <div className="flex items-center gap-3">
                 <Link

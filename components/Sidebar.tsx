@@ -2,11 +2,23 @@ import React from 'react';
 import Link from 'next/link';
 import { Article } from '@/lib/types';
 import { AdSenseSlot } from './AdSenseSlot';
-import { TrendingUp, User, Sparkles, Tag } from 'lucide-react';
+import { TrendingUp, Tag, ExternalLink } from 'lucide-react';
 
 interface SidebarProps {
   trendingArticles?: Article[];
 }
+
+const CURATED_TOPICS = [
+  'Inteligência Artificial',
+  'Robôs Humanoides',
+  'Ollama',
+  'Agentes',
+  'RAG',
+  'Startups',
+  'Data Centers',
+  'LGPD',
+  'Automação',
+];
 
 export function Sidebar({ trendingArticles = [] }: SidebarProps) {
   const trending = trendingArticles.slice(0, 5);
@@ -53,15 +65,43 @@ export function Sidebar({ trendingArticles = [] }: SidebarProps) {
             RM
           </div>
           <div>
-            <h4 className="text-sm font-black text-black">Riccardo Malfer</h4>
+            <Link href="/sobre" className="text-sm font-black text-black hover:text-emerald-600 transition-colors">
+              Riccardo Malfer
+            </Link>
             <p className="text-xs text-neutral-500">Editor & Especialista em IA</p>
           </div>
         </div>
         <p className="text-xs text-neutral-600 leading-relaxed">
-          Acompanhando e analisando a revolução da inteligência artificial generativa, robôs humanoides e as tecnologias que estão redefinindo a sociedade moderna.
+          Especialista em arquitetura de IA generativa, modelos locais, robótica corporificada e engenharia de software aplicada. Fundador do portal Um Futuro Próximo.
         </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Link
+            href="/sobre"
+            className="text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded border border-emerald-200 transition-colors"
+          >
+            Perfil Editorial
+          </Link>
+          <a
+            href="https://linkedin.com/in/rmalfer"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-neutral-700 bg-white hover:bg-neutral-100 px-2.5 py-1 rounded border border-neutral-200 transition-colors"
+          >
+            <span>LinkedIn</span>
+            <ExternalLink className="w-2.5 h-2.5" />
+          </a>
+          <a
+            href="https://twitter.com/rmalfer"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-neutral-700 bg-white hover:bg-neutral-100 px-2.5 py-1 rounded border border-neutral-200 transition-colors"
+          >
+            <span>X</span>
+            <ExternalLink className="w-2.5 h-2.5" />
+          </a>
+        </div>
         <div className="pt-2 border-t border-neutral-200 flex items-center justify-between text-xs font-semibold text-neutral-600">
-          <span className="text-emerald-700">Curadoria Independente</span>
+          <span className="text-emerald-700">Publicação Independente</span>
           <span>São Paulo, BR</span>
         </div>
       </div>
@@ -71,25 +111,16 @@ export function Sidebar({ trendingArticles = [] }: SidebarProps) {
         <div className="flex items-center gap-2 mb-4">
           <Tag className="w-4 h-4 text-emerald-600" />
           <h4 className="text-xs font-black uppercase tracking-wider text-black">
-            Tópicos do Futuro
+            Tópicos em Destaque
           </h4>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {[
-            'Inteligência Artificial',
-            'Robôs Humanoides',
-            'Ollama & Gemma',
-            'Tesla Optimus',
-            'BYD Robótica',
-            'Modelos Cognitivos',
-            'Medicina Preditiva',
-            'Deep Tech',
-            'Autonomia',
-          ].map((topic) => (
+          {CURATED_TOPICS.map((topic) => (
             <Link
               key={topic}
               href={`/?q=${encodeURIComponent(topic)}`}
+              rel="nofollow"
               className="text-xs font-medium px-3 py-1.5 rounded-full bg-neutral-100 text-neutral-700 hover:bg-black hover:text-white transition-colors"
             >
               #{topic}
@@ -98,7 +129,7 @@ export function Sidebar({ trendingArticles = [] }: SidebarProps) {
         </div>
       </div>
 
-      {/* Anúncio AdSense Sidebar Inferior (Abaixo de Tópicos do Futuro) */}
+      {/* Anúncio AdSense Sidebar Inferior (Abaixo de Tópicos) */}
       <AdSenseSlot slotId="sidebar_bottom" format="rectangle" label="PUBLICIDADE" />
     </aside>
   );

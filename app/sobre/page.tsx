@@ -2,12 +2,12 @@ import React from 'react';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { SITE_URL } from '@/lib/utils';
-import { Bot, Cpu, Award, CheckCircle2, Globe, BookOpen, Mail } from 'lucide-react';
+import { BookOpen, ExternalLink, Mail } from 'lucide-react';
 
 export const metadata: Metadata = {
   title: 'Sobre Nós e Expediente Editorial',
   description:
-    'Conheça a missão jornalística, a metodologia de apuração, os princípios editoriais e o editor-chefe Riccardo Malfer do portal Um Futuro Próximo.',
+    'Conheça a missão editorial, a metodologia técnica, os critérios de transparência e o fundador Riccardo Malfer do portal Um Futuro Próximo.',
   alternates: {
     canonical: `${SITE_URL}/sobre`,
   },
@@ -26,7 +26,7 @@ export default function SobrePage() {
           Sobre o Portal Um Futuro Próximo
         </h1>
         <p className="text-neutral-400 text-base sm:text-lg mt-3 max-w-2xl">
-          Jornalismo especializado, análise técnica aprofundada e acompanhamento diário da revolução da Inteligência Artificial e da Robótica Corporificada.
+          Publicação independente dedicada a guias técnicos aprofundados, engenharia de Inteligência Artificial, robótica corporificada e análise prática de tecnologias emergentes.
         </p>
       </div>
 
@@ -34,23 +34,23 @@ export default function SobrePage() {
       <div className="article-body bg-white border border-neutral-200 rounded-2xl p-6 sm:p-10 space-y-6">
         <h2>Nossa Missão Editorial</h2>
         <p>
-          O <strong>Um Futuro Próximo</strong> (<a href="https://umfuturoproximo.com.br">umfuturoproximo.com.br</a>) nasceu com um propósito claro: oferecer ao público de língua portuguesa uma cobertura jornalística rigorosa, analítica e livre de sensacionalismo sobre as tecnologias que estão redesenhando a economia, a ciência e a vida humana no século XXI.
+          O <strong>Um Futuro Próximo</strong> (<a href="https://umfuturoproximo.com.br">umfuturoproximo.com.br</a>) é uma publicação digital independente em língua portuguesa criada para preencher a lacuna entre comunicados de marketing superficial e artigos acadêmicos inacessíveis. Nosso foco está na engenharia real, nos custos operacionais, nos limites técnicos e no impacto prático das tecnologias emergentes no Brasil e no mundo.
         </p>
         <p>
-          Enquanto o noticiário generalista frequentemente aborda a tecnologia apenas de forma superficial, nosso portal aprofunda-se nos aspectos arquiteturais, estratégicos, regulatórios e práticos de quatro grandes eixos transformadores:
+          Nossos guias, comparativos e ensaios cobrem quatro grandes frentes tecnológicas, além da curadoria de dossiês na <Link href="/categoria/especial">Área Especial</Link>:
         </p>
         <ul>
           <li>
-            <strong><Link href="/categoria/inteligencia-artificial">Inteligência Artificial</Link>:</strong> Modelos de linguagem e raciocínio de fronteira (LLMs), agentes autônomos, arquiteturas abertas (como Gemma e Ollama), infraestrutura de semicondutores e governança algorítmica global.
+            <strong><Link href="/categoria/inteligencia-artificial">Inteligência Artificial</Link>:</strong> Engenharia de modelos de linguagem (LLMs), quantização e execução local (Ollama, llama.cpp e GGUF), arquiteturas RAG, avaliação de sistemas em produção (Evals), segurança de agentes e protocolos como MCP.
           </li>
           <li>
-            <strong><Link href="/categoria/robos-humanoides">Robôs Humanoides</Link>:</strong> A transição histórica da IA digital para a <em>Inteligência Artificial Corporificada (Embodied AI)</em>, modelos Visão-Linguagem-Ação (VLA), atuadores eletromecânicos e a implantação industrial e doméstica de robôs bípedes.
+            <strong><Link href="/categoria/robos-humanoides">Robôs Humanoides</Link>:</strong> Inteligência Artificial Corporificada (<em>Embodied AI</em>), modelos Visão-Linguagem-Ação (VLA), atuadores elétricos, sensores táteis, simulação física, segurança industrial (ISO 10218 / NR-12) e retorno econômico em fábricas e logística.
           </li>
           <li>
-            <strong><Link href="/categoria/saude-biotec">Saúde & Biotecnologia</Link>:</strong> Descoberta computacional de fármacos, design de proteínas por IA, robótica cirúrgica autônoma, medicina diagnóstica preditiva e tecnologias para longevidade.
+            <strong><Link href="/categoria/saude-biotec">Saúde & Biotecnologia</Link>:</strong> Cobertura estritamente voltada à <em>engenharia computacional, bioinformática, qualidade de software médico e governança de dados sob a LGPD</em> — sempre com caráter informativo e educacional, sem substituir orientação médica profissional.
           </li>
           <li>
-            <strong><Link href="/categoria/startups-futuro">Startups & Futuro</Link>:</strong> Movimentações de capital de risco (Venture Capital), IPOs de empresas de Deep Tech, fusões e aquisições estratégicas e projeções macroeconômicas.
+            <strong><Link href="/categoria/startups-futuro">Startups & Futuro</Link>:</strong> Unit economics de produtos de IA, infraestrutura de data centers e matriz energética brasileira, soberania de dados, arquitetura de software em escala e governança corporativa.
           </li>
         </ul>
 
@@ -59,7 +59,7 @@ export default function SobrePage() {
           <div className="w-20 h-20 rounded-full bg-emerald-500 text-black font-black text-3xl flex items-center justify-center shrink-0">
             RM
           </div>
-          <div className="space-y-2">
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               <h3 className="text-xl font-black text-white m-0">Riccardo Malfer</h3>
               <span className="text-xs bg-neutral-800 text-emerald-400 px-2.5 py-1 rounded font-bold uppercase">
@@ -67,27 +67,54 @@ export default function SobrePage() {
               </span>
             </div>
             <p className="text-sm text-neutral-300 leading-relaxed m-0">
-              Especialista em Inteligência Artificial, arquiteturas cognitivas, automação avançada e robótica humanoide. Com atuação em São Paulo (SP), conduz a curadoria, verificação técnica e edição das análises publicadas no portal <strong>Um Futuro Próximo</strong>, traduzindo avanços científicos e corporativos complexos em informação clara e acionável para profissionais, pesquisadores e entusiastas.
+              Profissional de tecnologia e especialista em Inteligência Artificial aplicada, automação, arquiteturas cognitivas e robótica humanoide, atuando em São Paulo (SP). Conduz a pesquisa técnica, testes práticos de modelos locais e a edição independente dos guias e análises publicadas no portal <strong>Um Futuro Próximo</strong>.
             </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <a
+                href="https://linkedin.com/in/rmalfer"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-black bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 rounded-lg no-underline transition-colors"
+              >
+                <span>LinkedIn Oficial</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href="https://twitter.com/rmalfer"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5 rounded-lg no-underline transition-colors"
+              >
+                <span>Perfil no X</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href="mailto:rmalfer@gmail.com"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 px-3 py-1.5 rounded-lg no-underline transition-colors"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>rmalfer@gmail.com</span>
+              </a>
+            </div>
           </div>
         </div>
 
-        <h2>Princípios Editoriais, Fontes e Metodologia</h2>
+        <h2>Princípios Editoriais e Metodologia</h2>
         <p>
-          Nosso trabalho segue padrões estritos de integridade editorial e transparência:
+          Todo o acervo publicado no portal segue diretrizes claras de profundidade, rigor técnico e transparência com o leitor:
         </p>
         <ul>
           <li>
-            <strong>Verificação em Fontes Primárias:</strong> Todas as matérias publicadas trazem a referência direta à fonte original do fato (comunicados técnicos oficiais, relatórios regulatórios, papers científicos no arXiv/Nature ou agências internacionais de notícias como Reuters, Bloomberg e TechCrunch).
+            <strong>Conteúdo Aprofundado e Utilidade Prática:</strong> Priorizamos guias de referência, comparativos arquiteturais, tabelas técnicas, exemplos de configuração e frameworks de decisão voltados a profissionais, engenheiros, gestores e leitores que buscam compreender como a tecnologia realmente opera.
           </li>
           <li>
-            <strong>Contextualização e Valor Analítico:</strong> Não reproduzimos comunicados de imprensa de forma mecânica. Cada reportagem é estruturada para explicar o contexto técnico, como a tecnologia funciona na prática, suas implicações competitivas no mercado global e os desdobramentos futuros.
+            <strong>Revisão Técnica e Ceticismo Saudável:</strong> Evitamos sensacionalismo e promessas irreais. Sempre destacamos limitações práticas, custos ocultos, gargalos de hardware, riscos de segurança e requisitos regulatórios aplicáveis ao Brasil (como LGPD e normas industriais).
           </li>
           <li>
-            <strong>Independência e Distinção Publicitária:</strong> O conteúdo editorial é financeiramente sustentado por publicidade programática (Google AdSense) devidamente identificada. Nenhuma decisão editorial ou análise crítica é influenciada por anunciantes.
+            <strong>Independência Editorial e Publicidade:</strong> O portal é mantido de forma independente, com sustentabilidade financeira prevista via publicidade programática (Google AdSense) claramente separada do texto editorial. Anunciantes não influenciam pautas, avaliações ou recomendações técnicas.
           </li>
           <li>
-            <strong>Política de Correções:</strong> Caso seja identificada qualquer imprecisão técnica ou factual em nossas publicações, realizamos a atualização imediata do texto mantendo total transparência com o leitor.
+            <strong>Política de Atualização e Correções:</strong> Tecnologias de IA e robótica evoluem rapidamente. Revisamos periodicamente nossos guias perenes e corrigimos prontamente qualquer imprecisão técnica reportada pela comunidade através do e-mail da redação.
           </li>
         </ul>
 
@@ -95,7 +122,7 @@ export default function SobrePage() {
         <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-6 text-sm space-y-2">
           <p className="m-0"><strong>Nome do Portal:</strong> Um Futuro Próximo</p>
           <p className="m-0"><strong>Domínio Oficial:</strong> <a href="https://umfuturoproximo.com.br">https://umfuturoproximo.com.br</a></p>
-          <p className="m-0"><strong>Direção Editorial e Curadoria:</strong> Riccardo Malfer</p>
+          <p className="m-0"><strong>Direção Editorial e Autoria:</strong> Riccardo Malfer</p>
           <p className="m-0"><strong>Sede Editorial:</strong> São Paulo — SP, Brasil</p>
           <p className="m-0"><strong>E-mail da Redação:</strong> <a href="mailto:rmalfer@gmail.com">rmalfer@gmail.com</a></p>
           <p className="m-0"><strong>Canal de Atendimento:</strong> <Link href="/contato">Página de Contato</Link></p>

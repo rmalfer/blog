@@ -1,7 +1,8 @@
 import React from 'react';
+import { Metadata } from 'next';
 import { getPublishedArticles, getTrendingArticles } from '@/lib/supabase';
 import { articleHasCategory, getArticleCategories } from '@/lib/article-meta';
-import { formatDate } from '@/lib/utils';
+import { formatDate, SITE_URL } from '@/lib/utils';
 import { formatLeadSubtitle } from '@/lib/seo';
 import { HeroStory } from '@/components/HeroStory';
 import { ArticleCard } from '@/components/ArticleCard';
@@ -16,13 +17,38 @@ interface HomePageProps {
   searchParams?: Promise<{ q?: string }>;
 }
 
+export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {
+  const resolvedParams = searchParams ? await searchParams : {};
+  const searchQuery = resolvedParams?.q?.trim() || '';
+
+  if (searchQuery) {
+    return {
+      title: `Pesquisa: ${searchQuery}`,
+      description: `Resultados da pesquisa interna por "${searchQuery}" no portal Um Futuro Próximo.`,
+      robots: {
+        index: false,
+        follow: true,
+      },
+      alternates: {
+        canonical: SITE_URL,
+      },
+    };
+  }
+
+  return {
+    alternates: {
+      canonical: SITE_URL,
+    },
+  };
+}
+
 export default async function HomePage({ searchParams }: HomePageProps) {
   const resolvedParams = searchParams ? await searchParams : {};
   const searchQuery = resolvedParams?.q?.trim() || '';
 
   const [dbArticles, trending, especialArticles] = await Promise.all([
     getPublishedArticles({
-      limit: searchQuery ? 24 : 24,
+      limit: searchQuery ? 30 : 30,
       searchQuery: searchQuery || undefined,
     }),
     getTrendingArticles(5),
@@ -88,7 +114,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 <span>Área Especial • Mais Recente</span>
               </span>
               <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-                Artigos & Vídeos Exclusivos por Riccardo Malfer
+                Guias Técnicos & Análises Especiais por Riccardo Malfer
               </h2>
             </div>
             <Link

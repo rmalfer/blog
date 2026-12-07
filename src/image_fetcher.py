@@ -44,24 +44,16 @@ BLOCKED_IMAGE_DOMAINS = (
 
 HOSTED_CATEGORY_COVERS = {
     'inteligencia-artificial': [
-        '/images/covers/inteligencia-artificial-1.webp',
-        '/images/covers/inteligencia-artificial-2.webp',
-        '/images/covers/inteligencia-artificial-3.webp',
+        f'/images/covers/inteligencia-artificial-{i}.webp' for i in range(1, 11)
     ],
     'robos-humanoides': [
-        '/images/covers/robos-humanoides-1.webp',
-        '/images/covers/robos-humanoides-2.webp',
-        '/images/covers/robos-humanoides-3.webp',
+        f'/images/covers/robos-humanoides-{i}.webp' for i in range(1, 9)
     ],
     'saude-biotec': [
-        '/images/covers/saude-biotec-1.webp',
-        '/images/covers/saude-biotec-2.webp',
-        '/images/covers/saude-biotec-3.webp',
+        f'/images/covers/saude-biotec-{i}.webp' for i in range(1, 4)
     ],
     'startups-futuro': [
-        '/images/covers/startups-futuro-1.webp',
-        '/images/covers/startups-futuro-2.webp',
-        '/images/covers/startups-futuro-3.webp',
+        f'/images/covers/startups-futuro-{i}.webp' for i in range(1, 8)
     ],
 }
 

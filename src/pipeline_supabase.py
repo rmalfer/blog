@@ -216,6 +216,10 @@ def run_supabase_pipeline(
 
                     published_date = parse_sheet_date(item.get('date', ''), item.get('row_number', 0))
 
+                    default_status = settings.get('portal', {}).get('default_status', 'draft')
+                    if default_status not in ('published', 'draft', 'archived'):
+                        default_status = 'draft'
+
                     article_data = {
                         'title': title,
                         'slug': existing_slug,
@@ -227,8 +231,8 @@ def run_supabase_pipeline(
                         'source_url': link,
                         'author_name': 'Riccardo Malfer',
                         'author_role': 'Editor & Especialista em IA',
-                        'status': 'published',
-                        'is_featured': (idx == 1 and not import_all),
+                        'status': default_status,
+                        'is_featured': (idx == 1 and not import_all and default_status == 'published'),
                         'sheet_source': source_id,
                         'sheet_row': item['row_number'],
                         'published_at': published_date,

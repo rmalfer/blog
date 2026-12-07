@@ -9,21 +9,22 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/futuroadmin/', '/admin/', '/api/'],
+        disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/'],
       },
       {
         userAgent: 'Mediapartners-Google',
         allow: '/',
+        disallow: ['/jogos/'],
       },
       {
         userAgent: 'Googlebot',
         allow: '/',
-        disallow: ['/futuroadmin/', '/admin/', '/api/'],
+        disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/'],
       },
       {
         userAgent: 'Bingbot',
         allow: '/',
-        disallow: ['/futuroadmin/', '/admin/', '/api/'],
+        disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/'],
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

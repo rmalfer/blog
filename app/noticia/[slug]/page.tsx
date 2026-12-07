@@ -425,8 +425,34 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                Especialista em inteligência artificial, robótica corporificada e arquiteturas cognitivas. Fundador e autor do portal Um Futuro Próximo, com curadoria dedicada à tecnologia de fronteira.
+                Especialista em inteligência artificial aplicada, modelos locais, robótica corporificada e engenharia de software. Fundador e editor do portal Um Futuro Próximo, em São Paulo (SP).
               </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link
+                  href="/sobre"
+                  className="text-xs font-bold text-emerald-400 hover:underline"
+                >
+                  Sobre o editor
+                </Link>
+                <span className="text-neutral-600">•</span>
+                <a
+                  href="https://linkedin.com/in/rmalfer"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-bold text-neutral-300 hover:text-emerald-400 transition-colors"
+                >
+                  LinkedIn
+                </a>
+                <span className="text-neutral-600">•</span>
+                <a
+                  href="https://twitter.com/rmalfer"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-bold text-neutral-300 hover:text-emerald-400 transition-colors"
+                >
+                  X (Twitter)
+                </a>
+              </div>
             </div>
           </div>
 

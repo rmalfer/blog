@@ -194,15 +194,22 @@ export default function AdminPage() {
     }
   };
 
+  const isDeepOriginalForAdSense = (a: Article) => {
+    if (a.source_url) return false;
+    const cleanText = (a.content || '').replace(/<[^>]*>/g, ' ').trim();
+    const words = cleanText ? cleanText.split(/\s+/).length : 0;
+    return words >= 800;
+  };
+
   const activateAdSenseReviewMode = async () => {
-    const originalIds = articles.filter((a) => !a.source_url).map((a) => a.id);
-    const aggregatedPublishedIds = articles
-      .filter((a) => Boolean(a.source_url) && a.status === 'published')
+    const deepOriginalIds = articles.filter(isDeepOriginalForAdSense).map((a) => a.id);
+    const toPauseIds = articles
+      .filter((a) => !isDeepOriginalForAdSense(a) && a.status === 'published')
       .map((a) => a.id);
 
-    if (originalIds.length === 0) {
+    if (deepOriginalIds.length === 0) {
       alert(
-        'Não há artigos autorais (sem link externo de fonte) cadastrados. Selecione manualmente os artigos que deseja manter ativos.'
+        'Não há artigos autorais aprofundados (900+ palavras sem fonte externa) cadastrados. Selecione manualmente os artigos que deseja manter ativos.'
       );
       return;
     }
@@ -210,8 +217,8 @@ export default function AdminPage() {
     if (
       !confirm(
         `MODO REVISÃO ADSENSE:\n\n` +
-          `• Manterá ATIVAS as ${originalIds.length} matérias autorais/perenes.\n` +
-          `• Desativará temporariamente ${aggregatedPublishedIds.length} notícias agregadas (sem apagar nenhum link/slug).\n\n` +
+          `• Manterá ATIVOS os ${deepOriginalIds.length} artigos autorais aprofundados (800+ palavras).\n` +
+          `• Desativará temporariamente ${toPauseIds.length} matérias agregadas ou curtas (sem apagar nenhum link/slug).\n\n` +
           `Depois da aprovação do AdSense, você pode reativar todas com 1 clique. Deseja continuar?`
       )
     ) {
@@ -220,28 +227,28 @@ export default function AdminPage() {
 
     setBusyMessage('Aplicando Modo Revisão AdSense...');
     try {
-      if (aggregatedPublishedIds.length > 0) {
+      if (toPauseIds.length > 0) {
         const res1 = await fetch('/api/admin/articles', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: aggregatedPublishedIds, status: 'draft' }),
+          body: JSON.stringify({ ids: toPauseIds, status: 'draft' }),
         });
-        if (!res1.ok) throw new Error('Falha ao desativar notícias agregadas');
+        if (!res1.ok) throw new Error('Falha ao desativar matérias');
       }
-      const inactiveOriginals = articles
-        .filter((a) => !a.source_url && a.status !== 'published')
+      const inactiveDeepOriginals = articles
+        .filter((a) => isDeepOriginalForAdSense(a) && a.status !== 'published')
         .map((a) => a.id);
-      if (inactiveOriginals.length > 0) {
+      if (inactiveDeepOriginals.length > 0) {
         const res2 = await fetch('/api/admin/articles', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: inactiveOriginals, status: 'published' }),
+          body: JSON.stringify({ ids: inactiveDeepOriginals, status: 'published' }),
         });
         if (!res2.ok) throw new Error('Falha ao ativar matérias autorais');
       }
       await loadArticles();
       showToast(
-        `Modo Revisão AdSense aplicado! ${originalIds.length} artigos autorais ativos e ${aggregatedPublishedIds.length} notícias pausadas com links preservados.`
+        `Modo Revisão AdSense aplicado! ${deepOriginalIds.length} artigos autorais aprofundados ativos e ${toPauseIds.length} matérias pausadas com links preservados.`
       );
     } catch (err: any) {
       alert(err?.message || 'Erro ao aplicar Modo Revisão AdSense.');
@@ -538,7 +545,7 @@ export default function AdminPage() {
             disabled={Boolean(busyMessage)}
             className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold uppercase rounded-lg transition-colors disabled:opacity-50"
           >
-            Modo Revisão AdSense ({totalOriginals} autorais)
+            Modo Revisão AdSense ({articles.filter(isDeepOriginalForAdSense).length} autorais)
           </button>
           <button
             onClick={reactivateAllArticles}

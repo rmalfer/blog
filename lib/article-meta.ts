@@ -30,7 +30,7 @@ export const PORTAL_CATEGORIES: CategoryOption[] = [
   {
     name: 'Especial',
     slug: 'especial',
-    description: 'Artigos autorais, ensaios e vídeos exclusivos por Riccardo Malfer',
+    description: 'Guias técnicos aprofundados, ensaios e dossiês especiais por Riccardo Malfer',
   },
 ];
 

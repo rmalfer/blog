@@ -45,7 +45,14 @@ if defined HAS_NEW_IMAGES (
 
 :pipeline_done
 echo.
-echo [4/4] Sucesso! As noticias foram processadas e estao online no portal.
+if exist "data\social_tokens.json" (
+    echo [4/5] Publicando destaques nas redes sociais ^(@umfuturoproximonews^)...
+    python main_social.py run --max 2
+) else (
+    echo [4/5] Redes sociais: configure data\social_tokens.json ou rode run_social.bat para ativar envio automatico.
+)
+echo.
+echo [5/5] Sucesso! As noticias foram processadas e estao online no portal.
 goto :end
 
 :pipeline_error

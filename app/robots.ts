@@ -9,7 +9,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/'],
+        disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/', '/auth/'],
       },
       {
         userAgent: 'Mediapartners-Google',
@@ -19,12 +19,12 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: 'Googlebot',
         allow: '/',
-        disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/'],
+        disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/', '/auth/'],
       },
       {
         userAgent: 'Bingbot',
         allow: '/',
-        disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/'],
+        disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/', '/auth/'],
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

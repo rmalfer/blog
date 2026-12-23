@@ -81,7 +81,12 @@ export default function RootLayout({
     name: 'Um Futuro Próximo',
     url: siteUrl,
     logo: `${siteUrl}/icon.svg`,
-    sameAs: ['https://twitter.com/rmalfer', 'https://www.linkedin.com/in/malfer/'],
+    sameAs: [
+      'https://www.instagram.com/umfuturoproximonews/',
+      'https://www.tiktok.com/@umfuturoproximonews',
+      'https://twitter.com/rmalfer',
+      'https://www.linkedin.com/in/malfer/',
+    ],
     founder: {
       '@type': 'Person',
       name: 'Riccardo Malfer',

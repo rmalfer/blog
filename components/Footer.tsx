@@ -134,6 +134,12 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/links" className="text-emerald-400 hover:text-emerald-300 font-semibold transition-colors flex items-center justify-between">
+                  <span>Redes Sociais (@umfuturoproximonews)</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-500" />
+                </Link>
+              </li>
+              <li>
                 <Link href="/sitemap.xml" className="text-neutral-400 hover:text-white transition-colors flex items-center justify-between">
                   <span>Mapa do Site (XML Sitemap)</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-neutral-600" />

@@ -28,3 +28,13 @@ ollama:
   model: "gemma4:12b"
   temperature: 0.7
   num_predict: 2048
+
+social:
+  handle: "@umfuturoproximonews"
+  tts_voice: "pt-BR-AntonioNeural"
+  tts_rate: "+6%"
+  default_mode: "auto"
+  ig_default_format: "reel"
+  tiktok_default_mode: "auto"
+  max_per_run: 2
+  media_host_provider: "auto"

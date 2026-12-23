@@ -42,7 +42,12 @@ O sistema consome duas planilhas oficiais configuradas em `config/settings.yaml`
 | **C** | **Matéria** | Resumo ou texto base *(se vazio ou curto, o Ollama expande)* | *Texto descritivo...* |
 | **D** | **Link** | URL da matéria de referência original | `https://techcrunch.com/...` |
 | **E** | **Status / Blogger** | Preenchido automaticamente pelo sistema | Vazio = Pendente / `Sim` = Publicado |
-| **F** | **PortalUrl** | Link público gerado para a notícia no portal | `https://umfuturoproximo.vercel.app/noticia/slug` |
+| **F** | **PortalUrl** | Link público gerado para a notícia no portal | `https://umfuturoproximo.com.br/noticia/slug` |
+| **G** | **Instagram** | Status da publicação em `@umfuturoproximonews` | `Sim` = Publicado |
+| **H** | **InstagramUrl** | Permalink do Reel / Carrossel publicado | `https://www.instagram.com/reel/...` |
+| **I** | **TikTok** | Status no TikTok `@umfuturoproximonews` | `Sim` (Direct Post) ou `Inbox` (Rascunho) |
+| **J** | **TikTokUrl** | `publish_id` retornado pela API oficial do TikTok | `v_pub_file~v2...` |
+| **K** | **VideoFonte** *(Opcional)* | Link de vídeo (YouTube/X/MP4) ou arquivo para recorte prioritário | `https://youtube.com/watch?v=...` |
 
 ---
 
@@ -98,6 +103,24 @@ python main_supabase.py run --dry-run
 | `python main_supabase.py reprocess` | Reprocessa com o Ollama todas as notícias já publicadas que estejam resumidas, preservando links (slugs) e datas/horas originais. |
 | `python main_supabase.py import-all` | Importa todas as linhas da planilha de uma só vez para o Supabase. |
 | `python main_supabase.py test` | Testa a conexão com Google Sheets, Ollama Local e Supabase API. |
+
+---
+
+## 📱 Automação de Redes Sociais (`@umfuturoproximonews` — Instagram & TikTok)
+
+Além da publicação no portal, o projeto possui o motor `main_social.py` (`run_social.bat`) para gerar vídeos verticais **9:16 (`1080x1920`)**, recortes de vídeos reais com título acima, animações com voz neural `pt-BR` + legendas dinâmicas, pacotes para **Google Flow** e carrosséis **4:5 (`1080x1350`)**, publicando via **Instagram Graph API** e **TikTok Content Posting API v2**:
+
+| Comando | Descrição |
+| :--- | :--- |
+| `python main_social.py status` | Verifica FFmpeg, Edge-TTS, Ollama e tokens ativos do Instagram e TikTok. |
+| `python main_social.py generate --max 2` | Gera vídeos 9:16, carrossel, legendas e pacote Google Flow localmente em `data/social/output/`. |
+| `python main_social.py generate --slug <slug> --mode clip --video-url <URL>` | Recorta um vídeo real (YouTube/X/MP4) e monta o short 9:16 com título da matéria acima. |
+| `python main_social.py flow-pack --max 3` | Exporta prompts e PNGs de referência real para gerar animações no **Google Flow**. |
+| `python main_social.py set-token --platform instagram --token <TOKEN>` | Salva e valida o token da Graph API do Instagram `@umfuturoproximonews`. |
+| `python main_social.py auth --platform tiktok --client-key <K> --client-secret <S>` | Executa login OAuth2 + PKCE no navegador para o TikTok `@umfuturoproximonews`. |
+| `python main_social.py run --max 2` | Gera e publica automaticamente nas contas `@umfuturoproximonews` e marca colunas `G..J` na planilha. |
+
+🔗 **Link na Bio Oficial do Portal:** `https://umfuturoproximo.com.br/links` (lista em tempo real as matérias comentadas nos vídeos para clique em 1 toque).
 
 ---
 

@@ -573,6 +573,8 @@ def run_social_pipeline(
                             if sheets_tracker and sr:
                                 sheets_tracker.update_social_status(sr, tt_status=sheet_tt_label, tt_url=pub_id)
                             item_report['tiktok'] = f"{used_tt_mode}:{pub_id}"
+                            item_report['tiktok_mode'] = used_tt_mode
+                            item_report['tiktok_caption'] = manifest['script']['tiktok_caption']
                             summary['published_tiktok'] += 1
                         except Exception as tt_err:
                             logger.error("❌ Erro ao publicar no TikTok (%s): %s", s, tt_err)

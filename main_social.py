@@ -186,6 +186,17 @@ def cmd_run(args):
             print(f"      ⚠️ IG Erro:   {item['instagram_error']}")
         if item.get('tiktok'):
             print(f"      🎵 TikTok:    {item['tiktok']}")
+            if item.get('tiktok_mode') == 'inbox' and item.get('tiktok_caption'):
+                print("      📋 Legenda pronta para colar no app TikTok (modo Inbox não envia descrição via API):")
+                print("      " + "-" * 56)
+                for line in item['tiktok_caption'].splitlines():
+                    print(f"      {line}")
+                print("      " + "-" * 56)
+                try:
+                    subprocess.run(['clip'], input=item['tiktok_caption'], text=True, encoding='utf-8', check=False)
+                    print("      ✅ Legenda copiada automaticamente para a área de transferência (Ctrl+V).")
+                except Exception:
+                    pass
         if item.get('tiktok_error'):
             print(f"      ⚠️ TT Erro:   {item['tiktok_error']}")
     print("=" * 64 + "\n")

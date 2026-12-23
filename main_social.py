@@ -267,7 +267,7 @@ def cmd_auth(args):
         saved = run_tiktok_oauth_flow(
             client_key=ckey,
             client_secret=csec,
-            redirect_uri=args.redirect_uri or 'http://localhost:8765/callback/',
+            redirect_uri=args.redirect_uri or 'http://127.0.0.1:9876/callback/',
         )
         print(f"\n✅ TikTok autenticado com sucesso! Open ID: {saved.get('open_id')}\n")
         return 0

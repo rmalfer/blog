@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 TOKENS_FILE = BASE_DIR / 'data' / 'social_tokens.json'
-DEFAULT_REDIRECT_URI = 'http://localhost:8765/callback/'
+DEFAULT_REDIRECT_URI = 'http://127.0.0.1:9876/callback/'
 
 
 def load_social_tokens() -> Dict[str, Any]:
@@ -58,10 +58,10 @@ def update_platform_tokens(platform: str, new_values: Dict[str, Any]) -> Dict[st
 
 
 def generate_pkce_pair() -> tuple[str, str]:
-    """Gera code_verifier e code_challenge (S256 base64url sem padding) para OAuth2 PKCE."""
-    verifier = secrets.token_urlsafe(64)[:86]
-    digest = hashlib.sha256(verifier.encode('ascii')).digest()
-    challenge = base64.urlsafe_b64encode(digest).decode('ascii').rstrip('=')
+    """Gera code_verifier e code_challenge (SHA-256 hex exigido pelo TikTok Login Kit Desktop)."""
+    alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~'
+    verifier = ''.join(secrets.choice(alphabet) for _ in range(64))
+    challenge = hashlib.sha256(verifier.encode('ascii')).hexdigest()
     return verifier, challenge
 
 
@@ -126,15 +126,15 @@ def run_tiktok_oauth_flow(
         'code_challenge_method': 'S256',
     }
     auth_url = f"https://www.tiktok.com/v2/auth/authorize/?{urlencode(params)}"
-    print("\n🔗 URL de Autorização do TikTok (@umfuturoproximonews):")
-    print(f"   {auth_url}\n")
+    print("\n🔗 URL de Autorização do TikTok (@umfuturoproximonews):", flush=True)
+    print(f"   {auth_url}\n", flush=True)
 
     if open_browser:
         webbrowser.open(auth_url)
 
     parsed_redir = urlparse(redirect_uri)
     port = parsed_redir.port or 8765
-    print(f"⏳ Aguardando autorização no navegador (escutando em http://localhost:{port}/callback/)...")
+    print(f"⏳ Aguardando autorização no navegador (escutando em http://localhost:{port}/callback/)...", flush=True)
     result = _capture_oauth_code_localhost(port=port)
 
     if 'code' not in result:

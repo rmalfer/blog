@@ -12,6 +12,7 @@ Publica:
 """
 
 import logging
+from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional
 import requests
@@ -150,6 +151,67 @@ class InstagramPublisher:
         container_id = init_res.json().get('id')
         if not container_id:
             raise RuntimeError(f"Resposta sem container ID: {init_res.text}")
+
+        self._wait_for_container(container_id, poll_interval=poll_interval, max_wait_seconds=max_wait_seconds)
+        return self._publish_container(container_id)
+
+    def publish_reel_file(
+        self,
+        video_path: Path,
+        caption: str,
+        cover_url: Optional[str] = None,
+        share_to_feed: bool = True,
+        poll_interval: int = 5,
+        max_wait_seconds: int = 180,
+    ) -> Dict[str, Any]:
+        """
+        Publica um Reel enviando os bytes do MP4 diretamente para os servidores da Meta
+        via Resumable Upload API (rupload.facebook.com/ig-api-upload), sem depender de URL externa.
+        """
+        if not self.ig_user_id:
+            self.resolve_account_info()
+
+        video_path = Path(video_path).resolve()
+        if not video_path.exists():
+            raise FileNotFoundError(f"Arquivo de vídeo não encontrado: {video_path}")
+        file_size = video_path.stat().st_size
+
+        payload = {
+            'media_type': 'REELS',
+            'upload_type': 'resumable',
+            'caption': caption[:2200],
+            'share_to_feed': 'true' if share_to_feed else 'false',
+            'access_token': self.access_token,
+        }
+        if cover_url:
+            payload['cover_url'] = cover_url
+
+        logger.info("📤 Iniciando container Resumable Upload de Reel (ig_user_id=%s, %d KB)...", self.ig_user_id, file_size // 1024)
+        init_res = requests.post(f"{self.base_url}/{self.ig_user_id}/media", data=payload, timeout=30)
+        if not init_res.ok:
+            raise RuntimeError(f"Erro ao iniciar container resumable ({init_res.status_code}): {init_res.text}")
+
+        init_data = init_res.json()
+        container_id = init_data.get('id')
+        upload_uri = init_data.get('uri') or f"https://rupload.facebook.com/ig-api-upload/{API_VERSION}/{container_id}"
+        if not container_id:
+            raise RuntimeError(f"Resposta sem container ID: {init_res.text}")
+
+        logger.info("⬆️ Enviando MP4 binário diretamente para Meta (%s)...", upload_uri)
+        with open(video_path, 'rb') as vf:
+            up_res = requests.post(
+                upload_uri,
+                headers={
+                    'Authorization': f'OAuth {self.access_token}',
+                    'offset': '0',
+                    'file_size': str(file_size),
+                    'Content-Type': 'application/octet-stream',
+                },
+                data=vf,
+                timeout=180,
+            )
+        if not up_res.ok:
+            raise RuntimeError(f"Erro no upload binário rupload ({up_res.status_code}): {up_res.text}")
 
         self._wait_for_container(container_id, poll_interval=poll_interval, max_wait_seconds=max_wait_seconds)
         return self._publish_container(container_id)

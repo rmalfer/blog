@@ -525,12 +525,9 @@ def run_social_pipeline(
                             ig_caption = manifest['script']['instagram_caption']
                             ig_res = None
                             if ig_format in ('reel', 'both'):
-                                video_https = hoster.publish_file(Path(manifest['reel_mp4']))
-                                cover_https = hoster.publish_file(Path(manifest['cover_jpg']))
-                                ig_res = ig_pub.publish_reel(
-                                    video_url=video_https,
+                                ig_res = ig_pub.publish_reel_file(
+                                    video_path=Path(manifest['reel_mp4']),
                                     caption=ig_caption,
-                                    cover_url=cover_https,
                                     share_to_feed=True,
                                 )
                             if ig_format in ('carousel', 'both'):

@@ -207,9 +207,28 @@ class TikTokPublisher:
                 json=body,
                 timeout=30,
             )
-            if not init_res.ok or (init_res.json().get('error') or {}).get('code') not in ('ok', None):
-                raise RuntimeError(f"Erro em TikTok Direct Post init ({init_res.status_code}): {init_res.text}")
-            init_data = init_res.json().get('data') or {}
+            err_code = (init_res.json().get('error') or {}).get('code') if init_res.text else None
+            if not init_res.ok or err_code not in ('ok', None):
+                if mode == 'auto' and err_code == 'unaudited_client_can_only_post_to_private_accounts':
+                    logger.warning(
+                        "App TikTok ainda não auditado para Direct Post em conta pública. "
+                        "Alternando automaticamente para Inbox (/v2/post/publish/inbox/video/init/)..."
+                    )
+                    chosen_mode = 'inbox'
+                    final_privacy = 'INBOX_DRAFT'
+                    inbox_res = requests.post(
+                        f"{TIKTOK_API_BASE}/post/publish/inbox/video/init/",
+                        headers=headers,
+                        json={'source_info': source_info},
+                        timeout=30,
+                    )
+                    if not inbox_res.ok or (inbox_res.json().get('error') or {}).get('code') not in ('ok', None):
+                        raise RuntimeError(f"Erro no fallback Inbox TikTok ({inbox_res.status_code}): {inbox_res.text}")
+                    init_data = inbox_res.json().get('data') or {}
+                else:
+                    raise RuntimeError(f"Erro em TikTok Direct Post init ({init_res.status_code}): {init_res.text}")
+            else:
+                init_data = init_res.json().get('data') or {}
 
         publish_id = init_data.get('publish_id')
         upload_url = init_data.get('upload_url')

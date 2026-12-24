@@ -112,7 +112,8 @@ Além da publicação no portal, o projeto possui o motor `main_social.py` (`run
 
 | Comando | Descrição |
 | :--- | :--- |
-| `python main_social.py status` | Verifica FFmpeg, Edge-TTS, Ollama e tokens ativos do Instagram e TikTok. |
+| `python main_social.py status` | Verifica FFmpeg, Edge-TTS, Voicebox (voz clonada), Ollama e tokens ativos do Instagram e TikTok. |
+| `python main_social.py test-voice --model-size both` | Gera áudios de teste na sua voz clonada (`Minha Voz` via Voicebox Qwen3-TTS) para validação local. |
 | `python main_social.py generate --max 2` | Gera vídeos 9:16, carrossel, legendas e pacote Google Flow localmente em `data/social/output/`. |
 | `python main_social.py generate --slug <slug> --mode clip --video-url <URL>` | Recorta um vídeo real (YouTube/X/MP4) e monta o short 9:16 com título da matéria acima. |
 | `python main_social.py flow-pack --max 3` | Exporta prompts e PNGs de referência real para gerar animações no **Google Flow**. |

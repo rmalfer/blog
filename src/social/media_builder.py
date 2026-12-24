@@ -664,7 +664,11 @@ def synthesize_voice_and_srt(
                     pass
 
             # Alinha legendas palavra-a-palavra com a fala clonada via faster-whisper local
-            word_events = extract_word_timestamps_whisper(audio_dest, language=voicebox_language)
+            word_events = extract_word_timestamps_whisper(
+                audio_dest,
+                language=voicebox_language,
+                reference_text=clean_text,
+            )
             if word_events:
                 srt_content = _build_punchy_srt_from_words(word_events, max_words_per_cue=5, max_chars_per_cue=32)
             else:

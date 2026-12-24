@@ -271,10 +271,13 @@ def extract_word_timestamps_whisper(
     audio_path: Path,
     language: str = 'pt',
     model_name: str = 'base',
+    reference_text: str = '',
 ) -> List[Dict[str, Any]]:
     """
     Extrai timestamps palavra por palavra do áudio com a voz clonada usando faster-whisper local
-    (aproveitando CUDA/GPU quando disponível), garantindo legendas 100% sincronizadas com sua fala.
+    (aproveitando CUDA/GPU quando disponível). Quando reference_text é informado, passa-o como
+    initial_prompt e alinha a grafia exata do roteiro sobre os timestamps reais da fala,
+    evitando erros fonéticos em termos técnicos (ex.: LiDAR, humanoides, pele tátil).
     """
     try:
         from faster_whisper import WhisperModel
@@ -287,12 +290,15 @@ def extract_word_timestamps_whisper(
         except Exception:
             model = WhisperModel(model_name, device='cpu', compute_type='int8')
 
-        segments, _ = model.transcribe(
-            str(audio_path),
-            language=language,
-            word_timestamps=True,
-            vad_filter=True,
-        )
+        transcribe_kwargs: Dict[str, Any] = {
+            'language': language,
+            'word_timestamps': True,
+            'vad_filter': True,
+        }
+        if reference_text:
+            transcribe_kwargs['initial_prompt'] = reference_text[:450]
+
+        segments, _ = model.transcribe(str(audio_path), **transcribe_kwargs)
         words: List[Dict[str, Any]] = []
         for seg in segments:
             for w in (seg.words or []):
@@ -303,9 +309,72 @@ def extract_word_timestamps_whisper(
                         'end': float(w.end),
                         'text': txt,
                     })
+        if words and reference_text:
+            words = _align_reference_text_to_whisper_timings(reference_text, words)
         if words:
             logger.info("📝 Legendas sincronizadas via faster-whisper (%s): %d palavras", device, len(words))
         return words
     except Exception as e:
         logger.warning("faster-whisper indisponível para alinhamento fino (%s). Usando alinhamento proporcional.", e)
         return []
+
+
+def _norm_token(word: str) -> str:
+    import unicodedata
+    w = unicodedata.normalize('NFD', word.lower())
+    w = ''.join(ch for ch in w if unicodedata.category(ch) != 'Mn')
+    return re.sub(r'[^a-z0-9]', '', w)
+
+
+def _align_reference_text_to_whisper_timings(
+    reference_text: str,
+    whisper_words: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """
+    Preserva os timestamps reais de fala detectados pelo Whisper, substituindo a grafia
+    pelas palavras exatas do roteiro original (via SequenceMatcher) para zero erros ortográficos.
+    """
+    from difflib import SequenceMatcher
+
+    ref_tokens = [w for w in reference_text.split() if w.strip()]
+    if not ref_tokens or not whisper_words:
+        return whisper_words
+
+    ref_norm = [_norm_token(w) for w in ref_tokens]
+    wh_norm = [_norm_token(w['text']) for w in whisper_words]
+
+    matcher = SequenceMatcher(None, ref_norm, wh_norm, autojunk=False)
+    aligned: List[Dict[str, Any]] = []
+    last_end = 0.0
+
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        ref_slice = ref_tokens[i1:i2]
+        if not ref_slice:
+            continue
+
+        if tag == 'equal':
+            for offset, rw in enumerate(ref_slice):
+                ww = whisper_words[j1 + offset]
+                st = max(last_end, ww['start'])
+                en = max(st + 0.08, ww['end'])
+                aligned.append({'start': st, 'end': en, 'text': rw})
+                last_end = en
+        else:
+            if j1 < j2:
+                span_start = max(last_end, whisper_words[j1]['start'])
+                span_end = max(span_start + 0.15, whisper_words[j2 - 1]['end'])
+            else:
+                next_start = whisper_words[j1]['start'] if j1 < len(whisper_words) else (last_end + 0.35 * len(ref_slice))
+                span_start = last_end
+                span_end = max(span_start + 0.12 * len(ref_slice), next_start)
+
+            total_chars = max(1, sum(len(w) for w in ref_slice))
+            cursor = span_start
+            span = max(0.12 * len(ref_slice), span_end - span_start)
+            for rw in ref_slice:
+                wdur = span * (len(rw) / total_chars)
+                aligned.append({'start': cursor, 'end': cursor + wdur, 'text': rw})
+                cursor += wdur
+            last_end = cursor
+
+    return aligned

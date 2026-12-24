@@ -1200,8 +1200,8 @@ def render_animated_news_reel(
 
     cmd = [
         'ffmpeg', '-y',
-        '-loop', '1', '-framerate', '30', '-t', f"{target_dur + 1.0:.2f}", '-i', str(hi_cover),   # [0:v]
-        '-i', str(frame_overlay_png),                                                             # [1:v]
+        '-i', str(hi_cover),                                                  # [0:v] zoompan expande 1 frame -> total_frames
+        '-i', str(frame_overlay_png),                                         # [1:v] eof_action=repeat
     ]
 
     next_idx = 2

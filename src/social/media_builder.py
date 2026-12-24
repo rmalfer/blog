@@ -1,15 +1,18 @@
 """
-Construtor Audiovisual Social (9:16 Reels/TikTok + Capa Vertical + Carrossel 4:5).
+Construtor Audiovisual Social — Padrão Agência Editorial Full-Bleed 9:16
+(@umfuturoproximonews — Instagram Reels, Feed 4:5 & TikTok).
 
-Gera ativos de padrão broadcast para @umfuturoproximonews:
-- Cabeçalho escuro (#0A0A0A) com identidade 'UM FUTURO.PRÓXIMO', badge esmeralda (#00D66C),
-  tag da editoria e TÍTULO DA MATÉRIA ACIMA da janela de vídeo.
-- Locução neural em português do Brasil (edge-tts) + legendas .srt curtas sincronizadas por frase/palavra.
-- 3 modos de vídeo 9:16 (1080x1920, H.264 yuv420p, 30fps, AAC 192k):
-    1) video_clip: vídeo real recortado centralizado + ambient blur + ducking do áudio original + locução
-    2) google_flow: vídeo cinematográfico do Google Flow centralizado + locução + legendas
-    3) animated_reel: movimento Ken Burns fluido sobre imagem real + card de destaques na metade final + locução
-- Carrossel editorial de 3 slides (1080x1350, 4:5) e Capa de Reel (1080x1920).
+Arquitetura visual de alta retenção:
+- Full-Bleed 9:16 (1080x1920) imersivo com Scrim Cinematográfico suavizado (sem barras pretas chapadas).
+- Universal Safe Zone (x: 68..900 | y: 294..1418): 0% de colisão com relógio iOS/Android, abas do TikTok,
+  header do Feed do Instagram, botões laterais direitos (Like/Comentários/Salvar) e legendas/dock inferiores.
+- Manchete-gancho com destaque semântico em Verde-Esmeralda (#00D66C) + pill minimalista da editoria.
+- Marca d'água autoral sutil anti-corte: monograma circular '(U) @umfuturoproximonews' translúcido.
+- Revelação progressiva de destaques (1 card glassmorphism compacto por vez: 01/03 -> 02/03 -> 03/03)
+  seguida por Toast CTA elegante apenas nos últimos ~2,5s (sem rodapé fixo de propaganda).
+- Legendas dinâmicas SubStation Alpha (.ass) com palavra ativa destacada em verde-esmeralda na zona óptica segura.
+- Blindagem anti-mute no TikTok: áudio de clipes externos mutado por padrão (duck_original_audio=0.0),
+  preservando 100% a voz clonada autoral (Voicebox Qwen3-TTS + faster-whisper).
 """
 
 import asyncio
@@ -43,20 +46,35 @@ COLOR_WHITE = (255, 255, 255)
 COLOR_MUTED = (175, 180, 178)
 COLOR_SOFT_GRAY = (225, 228, 226)
 
-# Geometria 9:16 (1080x1920)
+# Geometria Universal Safe Zone 9:16 (1080x1920)
 VIDEO_W = 1080
 VIDEO_H = 1920
-HEADER_H = 500          # 0..500: Marca + Editoria + Título da Matéria Acima
-VIEWPORT_Y = 500        # 500..1450: Janela principal do vídeo/animação (1080x950)
+SAFE_LEFT = 68
+SAFE_RIGHT = 900        # 180px livres à direita (900..1080) para botões do TikTok e Reels
+SAFE_WIDTH = SAFE_RIGHT - SAFE_LEFT
+SAFE_TOP = 294          # Abaixo do relógio, abas TikTok e header do Feed + dentro do corte 4:5 (285..1635)
+SAFE_BOTTOM = 1418      # Acima de @usuário, legenda nativa, botão Promover e dock inferior
+
+CARD_X1 = SAFE_LEFT
+CARD_X2 = 896
+CARD_Y1 = 1014
+CARD_Y2 = 1198
+
+PROGRESS_Y = 1412
+SUBTITLE_POS_X = (SAFE_LEFT + SAFE_RIGHT) // 2   # 484px (centro óptico seguro)
+SUBTITLE_POS_Y = 1320
+
+# Constantes legadas mantidas caso scripts externos importem
+HEADER_H = 500
+VIEWPORT_Y = 500
 VIEWPORT_H = 950
-FOOTER_Y = 1450         # 1450..1920: Zona limpa de legendas + Barra CTA para o portal
+FOOTER_Y = 1450
 
 
 def _load_font(bold: bool = False, black: bool = False, size: int = 36) -> ImageFont.FreeTypeFont:
     fonts_dir = Path(r'C:\Windows\Fonts')
-    candidates = []
     if black:
-        candidates = ['seguibl.ttf', 'arialbd.ttf', 'impact.ttf', 'segoeuib.ttf']
+        candidates = ['seguibl.ttf', 'arialbd.ttf', 'bahnschrift.ttf', 'segoeuib.ttf']
     elif bold:
         candidates = ['segoeuib.ttf', 'arialbd.ttf', 'calibrib.ttf']
     else:
@@ -90,6 +108,77 @@ def _wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFon
     return lines
 
 
+def _parse_highlighted_words(headline: str, headline_marked: str = '') -> List[Tuple[str, bool]]:
+    """
+    Converte uma manchete com marcação '**termo**' em lista de (palavra, is_highlighted).
+    Se não houver marcação explícita, destaca automaticamente números/termos técnicos fortes
+    ou as 2 palavras finais de maior impacto.
+    """
+    source = (headline_marked or headline or '').strip()
+    if not source:
+        return []
+
+    if '**' in source:
+        tokens: List[Tuple[str, bool]] = []
+        parts = re.split(r'(\*\*[^*]+\*\*)', source)
+        for part in parts:
+            if not part:
+                continue
+            is_hi = part.startswith('**') and part.endswith('**') and len(part) > 4
+            clean_part = part[2:-2] if is_hi else part
+            for w in clean_part.split():
+                tokens.append((w, is_hi))
+        if any(flag for _, flag in tokens):
+            return tokens
+
+    plain_words = re.sub(r'\*+', '', source).split()
+    if not plain_words:
+        return []
+
+    tech_pattern = re.compile(
+        r'(\d+%?|\bIA\b|\bIAs\b|\bLLMs?\b|\bGPT[-\w.]*|\bClaude\b|\bGemini\b|\bOllama\b|'
+        r'\bOpenAI\b|\bLiDAR\b|\bhumanoides?\b|\brobôs?\b|\bUS\$\b|\bGPU\b|\bprodução\b)',
+        flags=re.I,
+    )
+    flagged = [bool(tech_pattern.search(w)) for w in plain_words]
+    if not any(flagged) and len(plain_words) >= 4:
+        flagged[-2] = True
+        flagged[-1] = True
+    elif sum(flagged) > 4:
+        # Mantém no máximo 4 palavras destacadas para preservar sofisticação editorial
+        count = 0
+        for i, val in enumerate(flagged):
+            if val:
+                count += 1
+                if count > 4:
+                    flagged[i] = False
+
+    return list(zip(plain_words, flagged))
+
+
+def _wrap_styled_words(
+    draw: ImageDraw.ImageDraw,
+    styled_words: List[Tuple[str, bool]],
+    font: ImageFont.FreeTypeFont,
+    max_width: int,
+) -> List[List[Tuple[str, bool]]]:
+    if not styled_words:
+        return []
+    lines: List[List[Tuple[str, bool]]] = []
+    curr_line: List[Tuple[str, bool]] = [styled_words[0]]
+
+    for word, is_hi in styled_words[1:]:
+        test_str = " ".join(w for w, _ in curr_line) + " " + word
+        bbox = draw.textbbox((0, 0), test_str, font=font)
+        if (bbox[2] - bbox[0]) <= max_width:
+            curr_line.append((word, is_hi))
+        else:
+            lines.append(curr_line)
+            curr_line = [(word, is_hi)]
+    lines.append(curr_line)
+    return lines
+
+
 def resolve_article_image(article: Dict[str, Any], portal_base_url: str = 'https://umfuturoproximo.com.br') -> Path:
     """Resolve o arquivo local (ou baixa a imagem remota) de capa da matéria."""
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -102,7 +191,6 @@ def resolve_article_image(article: Dict[str, Any], portal_base_url: str = 'https
             return local_path
 
     if img_ref.startswith(('http://', 'https://')):
-        # Verifica se aponta para o próprio domínio e já existe em public/
         if '/images/' in img_ref:
             rel = img_ref.split('/images/', 1)[1]
             local_path = PUBLIC_DIR / 'images' / rel.replace('/', os.sep)
@@ -120,7 +208,6 @@ def resolve_article_image(article: Dict[str, Any], portal_base_url: str = 'https
         except Exception as e:
             logger.warning("Falha ao baixar imagem remota '%s': %s", img_ref, e)
 
-    # Fallback para capas hospedadas por categoria em public/images/covers/
     fallback = PUBLIC_DIR / 'images' / 'covers' / f"{cat_slug}-1.webp"
     if fallback.exists():
         return fallback
@@ -128,7 +215,6 @@ def resolve_article_image(article: Dict[str, Any], portal_base_url: str = 'https
     if any_cover:
         return any_cover[0]
 
-    # Cria imagem sólida elegante em último caso
     slug = article.get('slug') or 'cover'
     generated = OUTPUT_DIR / slug / 'fallback_cover.jpg'
     generated.parent.mkdir(parents=True, exist_ok=True)
@@ -137,8 +223,7 @@ def resolve_article_image(article: Dict[str, Any], portal_base_url: str = 'https
 
 
 def _draw_brand_logo(draw: ImageDraw.ImageDraw, x: int, y: int, handle: str = '@umfuturoproximonews'):
-    """Desenha o cabeçalho institucional 'UM FUTURO.PRÓXIMO' + handle oficial."""
-    # Ícone quadrado verde-esmeralda com 'U'
+    """Desenha o cabeçalho institucional 'UM FUTURO.PRÓXIMO' (usado nos slides 4:5 de carrossel)."""
     draw.rounded_rectangle([x, y, x + 54, y + 54], radius=12, fill=COLOR_EMERALD)
     font_u = _load_font(black=True, size=34)
     ubox = draw.textbbox((0, 0), "U", font=font_u)
@@ -160,145 +245,281 @@ def _draw_brand_logo(draw: ImageDraw.ImageDraw, x: int, y: int, handle: str = '@
     draw.text((tx, ty + 34), handle, font=font_handle, fill=COLOR_EMERALD)
 
 
+def _draw_subtle_channel_watermark(
+    draw: ImageDraw.ImageDraw,
+    x: int,
+    y: int,
+    social_handle: str = '@umfuturoproximonews',
+) -> None:
+    """
+    Desenha marca d'água autoral sutil anti-corte:
+    monograma circular '(U)' fino + handle do canal com ~42% de opacidade.
+    Posicionada dentro da zona visual segura (impossível recortar sem amputar o vídeo).
+    """
+    d_size = 34
+    # Sombra suave e anel circular fino inspirado em public/icon.svg
+    draw.ellipse([x + 1, y + 2, x + d_size + 1, y + d_size + 2], fill=(0, 0, 0, 75))
+    draw.ellipse(
+        [x, y, x + d_size, y + d_size],
+        fill=(10, 14, 12, 92),
+        outline=(0, 214, 108, 122),
+        width=2,
+    )
+    font_u = _load_font(black=True, size=18)
+    ubox = draw.textbbox((0, 0), "U", font=font_u)
+    ux = x + (d_size - (ubox[2] - ubox[0])) // 2
+    uy = y + (d_size - (ubox[3] - ubox[1])) // 2 - 3
+    draw.text((ux, uy), "U", font=font_u, fill=(0, 214, 108, 152))
+
+    handle_clean = social_handle if social_handle.startswith('@') else f"@{social_handle}"
+    font_wm = _load_font(bold=True, size=19)
+    tx = x + d_size + 10
+    ty = y + 5
+    draw.text((tx + 1, ty + 2), handle_clean, font=font_wm, fill=(0, 0, 0, 95))
+    draw.text((tx, ty), handle_clean, font=font_wm, fill=(255, 255, 255, 112))
+
+
+def _build_smooth_editorial_scrim(mode_hint: str = 'animated_reel') -> Image.Image:
+    """
+    Constrói o gradiente (scrim) cinematográfico 1080x1920 com interpolação cosseno
+    e GaussianBlur para zero faixas visíveis (zero banding):
+    - Mantém imagem viva no topo (0..280) e centro aberto (580..980).
+    - Dá contraste cirúrgico atrás da manchete (290..540) e das legendas/UI inferior (1220..1920).
+    """
+    alpha_mask = Image.new('L', (VIDEO_W, VIDEO_H), 0)
+    ad = ImageDraw.Draw(alpha_mask)
+
+    if mode_hint in ('video_clip', 'google_flow'):
+        # Centro ainda mais cristalino para vídeos em movimento real
+        keyframes = [
+            (0, 125),
+            (250, 165),
+            (460, 200),
+            (585, 28),
+            (1140, 28),
+            (1260, 175),
+            (1520, 225),
+            (1920, 245),
+        ]
+    else:
+        keyframes = [
+            (0, 115),
+            (240, 152),
+            (455, 194),
+            (650, 82),
+            (890, 68),
+            (1050, 142),
+            (1340, 205),
+            (1600, 232),
+            (1920, 246),
+        ]
+
+    for idx in range(len(keyframes) - 1):
+        y0, a0 = keyframes[idx]
+        y1, a1 = keyframes[idx + 1]
+        span = max(1, y1 - y0)
+        for y in range(y0, y1):
+            t = (y - y0) / span
+            t_smooth = (1.0 - math.cos(t * math.pi)) * 0.5
+            a = int(a0 + (a1 - a0) * t_smooth)
+            ad.line([(0, y), (VIDEO_W, y)], fill=a)
+
+    alpha_mask = alpha_mask.filter(ImageFilter.GaussianBlur(radius=30))
+    scrim = Image.new('RGBA', (VIDEO_W, VIDEO_H), (8, 11, 10, 255))
+    scrim.putalpha(alpha_mask)
+    return scrim
+
+
 def render_9x16_frame_overlay(
     headline: str,
     category_name: str,
     dest_png: Path,
     portal_domain: str = 'umfuturoproximo.com.br',
     social_handle: str = '@umfuturoproximonews',
+    headline_marked: str = '',
+    mode_hint: str = 'animated_reel',
 ) -> Path:
     """
-    Gera um PNG RGBA 1080x1920 com:
-    - Topo opaco (0..500px) contendo marca, categoria e TÍTULO DA MATÉRIA ACIMA
-    - Centro transparente (500..1450px) onde o vídeo real ou animação aparece
-    - Rodapé opaco (1450..1920px) com área limpa para legendas queimadas e barra CTA pro site
+    Gera o overlay editorial Full-Bleed RGBA 1080x1920 dentro da Universal Safe Zone:
+    - Sem barras pretas chapadas, sem header institucional pesado e sem rodapé fixo de portal.
+    - Pill minimalista da editoria em y=294px + manchete com destaque semântico esmeralda (#00D66C).
+    - Marca d'água autoral sutil anti-corte '(U) @umfuturoproximonews' integrada na cena (y=966px).
     """
-    canvas = Image.new('RGBA', (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(canvas)
+    scrim = _build_smooth_editorial_scrim(mode_hint=mode_hint)
+    fg = Image.new('RGBA', (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(fg)
 
-    # Fundo superior e inferior
-    draw.rectangle([0, 0, VIDEO_W, HEADER_H], fill=(10, 10, 10, 255))
-    draw.rectangle([0, FOOTER_Y, VIDEO_W, VIDEO_H], fill=(10, 10, 10, 255))
-
-    # Faixa superior verde-esmeralda de assinatura visual
-    draw.rectangle([0, 0, VIDEO_W, 10], fill=(*COLOR_EMERALD, 255))
-
-    # Linhas divisórias esmeralda da janela de vídeo
-    draw.rectangle([0, HEADER_H - 4, VIDEO_W, HEADER_H], fill=(*COLOR_EMERALD, 255))
-    draw.rectangle([0, FOOTER_Y, VIDEO_W, FOOTER_Y + 4], fill=(*COLOR_EMERALD, 255))
-
-    pad_x = 56
-    _draw_brand_logo(draw, pad_x, 52, handle=social_handle)
-
-    # Pill da categoria alinhada à direita/abaixo
+    # 1. Pill minimalista da editoria na Safe Zone superior (y = 294px)
     cat_label = (category_name or 'TECNOLOGIA').upper()
-    font_cat = _load_font(black=True, size=21)
+    font_cat = _load_font(black=True, size=20)
     cbox = draw.textbbox((0, 0), cat_label, font=font_cat)
-    cw = (cbox[2] - cbox[0]) + 34
-    ch = 40
-    cx = pad_x
-    cy = 126
-    draw.rounded_rectangle([cx, cy, cx + cw, cy + ch], radius=8, fill=(*COLOR_EMERALD_DARK, 255), outline=(*COLOR_EMERALD, 255), width=2)
-    draw.text((cx + 17, cy + 7), cat_label, font=font_cat, fill=COLOR_EMERALD)
-
-    # Manchete acima do vídeo — ajusta fonte automaticamente (34px..50px) para caber em até 4 linhas
-    max_text_w = VIDEO_W - (pad_x * 2)
-    chosen_font = _load_font(black=True, size=48)
-    lines: List[str] = []
-    for fsize in (50, 46, 42, 38, 35):
-        f_try = _load_font(black=True, size=fsize)
-        wrapped = _wrap_text(draw, headline, f_try, max_text_w)
-        if len(wrapped) <= 4:
-            chosen_font = f_try
-            lines = wrapped
-            break
-    if not lines:
-        chosen_font = _load_font(black=True, size=34)
-        lines = _wrap_text(draw, headline, chosen_font, max_text_w)[:4]
-
-    line_h = int(chosen_font.size * 1.22)
-    total_text_h = len(lines) * line_h
-    avail_top = 182
-    avail_bottom = HEADER_H - 22
-    start_y = avail_top + max(0, ((avail_bottom - avail_top) - total_text_h) // 2)
-
-    for i, line in enumerate(lines):
-        ly = start_y + i * line_h
-        draw.text((pad_x, ly), line, font=chosen_font, fill=COLOR_WHITE)
-
-    # Rodapé: Zona 1455..1675 fica livre para as legendas dinâmicas!
-    # Barra CTA posicionada em 1685..1825 (acima da barra inferior da UI do TikTok/Reels)
-    cta_y1, cta_y2 = 1690, 1828
+    cw = (cbox[2] - cbox[0]) + 46
+    ch = 42
+    cx, cy = SAFE_LEFT, SAFE_TOP
     draw.rounded_rectangle(
-        [pad_x, cta_y1, VIDEO_W - pad_x, cta_y2],
-        radius=20,
-        fill=(20, 24, 22, 255),
-        outline=(*COLOR_EMERALD, 255),
+        [cx, cy, cx + cw, cy + ch],
+        radius=21,
+        fill=(10, 16, 14, 212),
+        outline=(0, 214, 108, 190),
         width=2,
     )
-    # Bolinha pulsante verde
-    draw.ellipse([pad_x + 26, cta_y1 + 30, pad_x + 42, cta_y1 + 46], fill=(*COLOR_EMERALD, 255))
+    draw.ellipse([cx + 15, cy + 15, cx + 27, cy + 27], fill=(*COLOR_EMERALD, 255))
+    draw.text((cx + 35, cy + 9), cat_label, font=font_cat, fill=(*COLOR_EMERALD, 255))
 
-    font_cta_top = _load_font(black=True, size=22)
-    font_cta_url = _load_font(black=True, size=29)
-    font_cta_sub = _load_font(bold=True, size=20)
+    # 2. Manchete-gancho com destaque esmeralda (x = 68..900, y = 354..545)
+    styled_tokens = _parse_highlighted_words(headline, headline_marked=headline_marked)
+    chosen_font = _load_font(black=True, size=50)
+    styled_lines: List[List[Tuple[str, bool]]] = []
 
-    draw.text((pad_x + 56, cta_y1 + 22), "MATÉRIA COMPLETA NO PORTAL:", font=font_cta_top, fill=COLOR_MUTED)
-    draw.text((pad_x + 56, cta_y1 + 54), portal_domain, font=font_cta_url, fill=COLOR_EMERALD)
-    draw.text((pad_x + 56, cta_y1 + 95), f"Acesse pelo link clicável na bio {social_handle}", font=font_cta_sub, fill=COLOR_WHITE)
+    for fsize in (50, 46, 43, 40, 36):
+        f_try = _load_font(black=True, size=fsize)
+        wrapped = _wrap_styled_words(draw, styled_tokens, f_try, SAFE_WIDTH)
+        if len(wrapped) <= 3:
+            chosen_font = f_try
+            styled_lines = wrapped
+            break
+    if not styled_lines:
+        chosen_font = _load_font(black=True, size=36)
+        styled_lines = _wrap_styled_words(draw, styled_tokens, chosen_font, SAFE_WIDTH)[:4]
 
+    line_h = int(chosen_font.size * 1.24)
+    hy = cy + ch + 18
+    space_w = draw.textbbox((0, 0), " ", font=chosen_font)[2]
+
+    for row in styled_lines:
+        cursor_x = SAFE_LEFT
+        for idx_w, (word_txt, is_hi) in enumerate(row):
+            color = (*COLOR_EMERALD, 255) if is_hi else (*COLOR_WHITE, 255)
+            draw.text((cursor_x + 2, hy + 3), word_txt, font=chosen_font, fill=(0, 0, 0, 218))
+            draw.text((cursor_x, hy), word_txt, font=chosen_font, fill=color)
+            wb = draw.textbbox((0, 0), word_txt, font=chosen_font)
+            cursor_x += (wb[2] - wb[0]) + (space_w if idx_w < len(row) - 1 else 0)
+        hy += line_h
+
+    # Assinatura minimalista sob a manchete (barra esmeralda 96x6px)
+    draw.rounded_rectangle([SAFE_LEFT, hy + 8, SAFE_LEFT + 96, hy + 14], radius=3, fill=(*COLOR_EMERALD, 235))
+
+    # 3. Marca d'água sutil do canal anti-corte logo acima do slot dos cards (x=68, y=966)
+    wm_y = 966 if mode_hint == 'animated_reel' else 1172
+    _draw_subtle_channel_watermark(draw, SAFE_LEFT, wm_y, social_handle=social_handle)
+
+    # 4. Trilho de fundo sutil da barra de progresso na Safe Zone (y=1412, x=68..896)
+    draw.rounded_rectangle([CARD_X1, PROGRESS_Y, CARD_X2, PROGRESS_Y + 5], radius=2, fill=(255, 255, 255, 42))
+
+    composed = Image.alpha_composite(scrim, fg)
     dest_png.parent.mkdir(parents=True, exist_ok=True)
-    canvas.save(dest_png, format='PNG')
+    composed.save(dest_png, format='PNG')
     return dest_png
+
+
+def render_progressive_highlight_cards(
+    bullets: List[str],
+    out_dir: Path,
+    slug: str,
+    portal_domain: str = 'umfuturoproximo.com.br',
+    social_handle: str = '@umfuturoproximonews',
+) -> Tuple[List[Path], Path]:
+    """
+    Gera 3 cards individuais estilo Glassmorphism (1080x1920 RGBA, posicionados em x=68..896, y=1014..1198)
+    para revelação progressiva (1 destaque por vez: 01/03 -> 02/03 -> 03/03) + 1 Toast CTA final (últimos 2,5s).
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    clean_bullets = [b.strip() for b in (bullets or []) if b and b.strip()][:3]
+    total = max(1, len(clean_bullets))
+    card_paths: List[Path] = []
+
+    font_step = _load_font(black=True, size=18)
+    font_body = _load_font(bold=True, size=29)
+
+    for idx, b_txt in enumerate(clean_bullets, start=1):
+        img = Image.new('RGBA', (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+
+        lines = _wrap_text(d, b_txt, font_body, (CARD_X2 - CARD_X1) - 56)[:3]
+        box_h = 184 if len(lines) <= 2 else 212
+        y1 = CARD_Y2 - box_h
+        y2 = CARD_Y2
+
+        # Sombra externa suave + corpo glass escuro translúcido
+        d.rounded_rectangle([CARD_X1 + 2, y1 + 4, CARD_X2 + 2, y2 + 4], radius=22, fill=(0, 0, 0, 110))
+        d.rounded_rectangle(
+            [CARD_X1, y1, CARD_X2, y2],
+            radius=22,
+            fill=(12, 19, 17, 206),
+            outline=(0, 214, 108, 155),
+            width=2,
+        )
+
+        d.text((CARD_X1 + 28, y1 + 20), f"DESTAQUE 0{idx} / 0{total}", font=font_step, fill=(*COLOR_EMERALD, 255))
+
+        # Indicadores visuais de etapa no canto direito do card ([━━ · ·])
+        dot_cursor = CARD_X2 - 96
+        for step_i in range(1, total + 1):
+            is_curr = step_i == idx
+            is_past = step_i < idx
+            w_pill = 22 if is_curr else 10
+            col_pill = (
+                (*COLOR_EMERALD, 255)
+                if is_curr
+                else ((*COLOR_EMERALD, 115) if is_past else (255, 255, 255, 68))
+            )
+            d.rounded_rectangle([dot_cursor, y1 + 26, dot_cursor + w_pill, y1 + 35], radius=4, fill=col_pill)
+            dot_cursor += w_pill + 10
+
+        ty = y1 + 60
+        for line_idx, line in enumerate(lines):
+            col_line = (*COLOR_WHITE, 255) if line_idx == 0 else (222, 230, 226, 255)
+            d.text((CARD_X1 + 28, ty), line, font=font_body, fill=col_line)
+            ty += 39
+
+        c_path = out_dir / f"{slug}_card_{idx}.png"
+        img.save(c_path, format='PNG')
+        card_paths.append(c_path)
+
+    # Toast CTA elegante para os últimos ~2,5s (substitui o rodapé fixo!)
+    cta_img = Image.new('RGBA', (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(cta_img)
+    cy1, cy2 = CARD_Y1, CARD_Y2
+    cd.rounded_rectangle([CARD_X1 + 2, cy1 + 4, CARD_X2 + 2, cy2 + 4], radius=22, fill=(0, 0, 0, 125))
+    cd.rounded_rectangle(
+        [CARD_X1, cy1, CARD_X2, cy2],
+        radius=22,
+        fill=(10, 22, 17, 224),
+        outline=(0, 214, 108, 238),
+        width=2,
+    )
+    font_cta_k = _load_font(black=True, size=18)
+    font_cta_m = _load_font(black=True, size=32)
+    font_cta_s = _load_font(bold=True, size=21)
+
+    cd.ellipse([CARD_X1 + 28, cy1 + 24, CARD_X1 + 40, cy1 + 36], fill=(*COLOR_EMERALD, 255))
+    cd.text((CARD_X1 + 48, cy1 + 20), "LEIA A ANÁLISE COMPLETA", font=font_cta_k, fill=(*COLOR_EMERALD, 255))
+    cd.text((CARD_X1 + 28, cy1 + 58), portal_domain, font=font_cta_m, fill=(*COLOR_WHITE, 255))
+    handle_clean = social_handle if social_handle.startswith('@') else f"@{social_handle}"
+    cd.text(
+        (CARD_X1 + 28, cy1 + 114),
+        f"Link direto na bio {handle_clean}  →",
+        font=font_cta_s,
+        fill=(198, 212, 206, 255),
+    )
+
+    cta_path = out_dir / f"{slug}_cta_toast.png"
+    cta_img.save(cta_path, format='PNG')
+    return card_paths, cta_path
 
 
 def render_highlights_overlay_card(
     bullets: List[str],
     dest_png: Path,
 ) -> Path:
-    """
-    Gera um card semi-transparente 1080x950 com os 3 pontos-chave da notícia,
-    exibido na segunda metade do modo 'animated_reel' para aumentar retenção visual.
-    """
-    card = Image.new('RGBA', (VIDEO_W, VIEWPORT_H), (10, 12, 11, 205))
-    draw = ImageDraw.Draw(card)
-
-    pad_x = 64
-    draw.rounded_rectangle([pad_x, 58, pad_x + 18, 76], radius=4, fill=(*COLOR_EMERALD, 255))
-    font_tag = _load_font(black=True, size=24)
-    draw.text((pad_x + 30, 52), "PONTOS-CHAVE DA REPORTAGEM", font=font_tag, fill=COLOR_EMERALD)
-
-    font_bullet = _load_font(bold=True, size=31)
-    font_num = _load_font(black=True, size=28)
-
-    curr_y = 128
-    for idx, b in enumerate(bullets[:3], start=1):
-        lines = _wrap_text(draw, b, font_bullet, VIDEO_W - (pad_x * 2) - 96)[:3]
-        box_h = max(130, len(lines) * 40 + 48)
-        if curr_y + box_h > VIEWPORT_H - 35:
-            break
-
-        draw.rounded_rectangle(
-            [pad_x, curr_y, VIDEO_W - pad_x, curr_y + box_h],
-            radius=18,
-            fill=(24, 28, 26, 238),
-            outline=(0, 214, 108, 130),
-            width=2,
-        )
-        # Número em círculo esmeralda
-        cx, cy = pad_x + 24, curr_y + 26
-        draw.rounded_rectangle([cx, cy, cx + 46, cy + 46], radius=12, fill=(*COLOR_EMERALD, 255))
-        draw.text((cx + 14, cy + 4), str(idx), font=font_num, fill=COLOR_BG_DARK)
-
-        ty = curr_y + 22
-        for line in lines:
-            draw.text((pad_x + 88, ty), line, font=font_bullet, fill=COLOR_WHITE)
-            ty += 40
-
-        curr_y += box_h + 24
-
-    dest_png.parent.mkdir(parents=True, exist_ok=True)
-    card.save(dest_png, format='PNG')
+    """Wrapper de compatibilidade: gera o primeiro card glass progressivo em dest_png."""
+    cards, _ = render_progressive_highlight_cards(
+        bullets=bullets,
+        out_dir=dest_png.parent,
+        slug=dest_png.stem.replace('_highlights', ''),
+    )
+    if cards:
+        shutil.copyfile(cards[0], dest_png)
     return dest_png
 
 
@@ -307,16 +528,17 @@ def render_reel_cover(
     frame_overlay_png: Path,
     dest_jpg: Path,
 ) -> Path:
-    """Gera a imagem de capa 1080x1920 do Reel para o grid do Instagram/TikTok."""
-    bg = Image.new('RGBA', (VIDEO_W, VIDEO_H), (*COLOR_BG_DARK, 255))
+    """
+    Gera a capa Full-Bleed 1080x1920 do Reel.
+    Como toda a tipografia do overlay vive em y=294..1418, o corte central 4:5 (285..1635)
+    do Feed e da grade do perfil do Instagram preserva 100% da manchete sem cortes!
+    """
     photo = Image.open(cover_image_path).convert('RGB')
-    fitted = ImageOps.fit(photo, (VIDEO_W, VIEWPORT_H), method=Image.Resampling.LANCZOS)
-    bg.paste(fitted.convert('RGBA'), (0, VIEWPORT_Y))
-
+    fitted = ImageOps.fit(photo, (VIDEO_W, VIDEO_H), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45)).convert('RGBA')
     overlay = Image.open(frame_overlay_png).convert('RGBA')
-    composed = Image.alpha_composite(bg, overlay).convert('RGB')
+    composed = Image.alpha_composite(fitted, overlay).convert('RGB')
     dest_jpg.parent.mkdir(parents=True, exist_ok=True)
-    composed.save(dest_jpg, format='JPEG', quality=92)
+    composed.save(dest_jpg, format='JPEG', quality=93)
     return dest_jpg
 
 
@@ -328,10 +550,7 @@ def render_carousel_slides(
     social_handle: str = '@umfuturoproximonews',
 ) -> List[Path]:
     """
-    Gera um carrossel editorial 4:5 (1080x1350) de 3 slides para Feed do Instagram / Photo Mode:
-    - Slide 1: Foto em destaque + degradê + categoria + manchete
-    - Slide 2: 3 pontos-chave numerados da análise
-    - Slide 3: Chamada editorial para leitura completa no portal
+    Gera um carrossel editorial 4:5 (1080x1350) de 3 slides para Feed do Instagram / Photo Mode.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     W, H = 1080, 1350
@@ -344,7 +563,6 @@ def render_carousel_slides(
     # --- SLIDE 1: CAPA ---
     s1 = Image.open(cover_image_path).convert('RGB')
     s1 = ImageOps.fit(s1, (W, H), method=Image.Resampling.LANCZOS).convert('RGBA')
-    # Degradê escuro superior e inferior
     grad = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     gdraw = ImageDraw.Draw(grad)
     for y in range(H):
@@ -450,6 +668,163 @@ def render_carousel_slides(
     return slides
 
 
+def _synthesize_proportional_words(text: str, total_duration: float) -> List[Dict[str, Any]]:
+    words = [w for w in (text or '').split() if w.strip()]
+    if not words:
+        return []
+    usable = max(1.0, total_duration - 0.15)
+    total_weight = max(1, sum(len(w) + (2 if w.endswith(('.', ',', '!', '?', ';', ':')) else 0) for w in words))
+    cursor = 0.04
+    events: List[Dict[str, Any]] = []
+    for w in words:
+        weight = len(w) + (2 if w.endswith(('.', ',', '!', '?', ';', ':')) else 0)
+        dur = usable * (weight / total_weight)
+        events.append({'start': cursor, 'end': cursor + dur, 'text': w})
+        cursor += dur
+    return events
+
+
+def _format_srt_ts(seconds: float) -> str:
+    seconds = max(0.0, seconds)
+    hrs = int(seconds // 3600)
+    mins = int((seconds % 3600) // 60)
+    secs = int(seconds % 60)
+    ms = int(round((seconds - int(seconds)) * 1000))
+    if ms >= 1000:
+        ms = 999
+    return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
+
+
+def _format_ass_ts(seconds: float) -> str:
+    seconds = max(0.0, seconds)
+    hrs = int(seconds // 3600)
+    mins = int((seconds % 3600) // 60)
+    secs = int(seconds % 60)
+    cs = int(round((seconds - int(seconds)) * 100))
+    if cs >= 100:
+        cs = 99
+    return f"{hrs}:{mins:02d}:{secs:02d}.{cs:02d}"
+
+
+def _escape_ass_word(word: str) -> str:
+    return (word or '').replace('\\', '').replace('{', '(').replace('}', ')')
+
+
+def _group_words_into_phrases(
+    words: List[Dict[str, Any]],
+    max_words_per_cue: int = 4,
+    max_chars_per_cue: int = 26,
+) -> List[List[Dict[str, Any]]]:
+    groups: List[List[Dict[str, Any]]] = []
+    curr: List[Dict[str, Any]] = []
+    curr_chars = 0
+
+    for w in words:
+        w_txt = (w.get('text') or '').strip()
+        if not w_txt:
+            continue
+        if curr and (
+            len(curr) >= max_words_per_cue
+            or (curr_chars + 1 + len(w_txt)) > max_chars_per_cue
+            or curr[-1]['text'].endswith(('.', '!', '?', ':', ';'))
+        ):
+            groups.append(curr)
+            curr = []
+            curr_chars = 0
+        curr.append({'start': float(w['start']), 'end': float(w['end']), 'text': w_txt})
+        curr_chars += len(w_txt) + (1 if curr_chars else 0)
+
+    if curr:
+        groups.append(curr)
+    return groups
+
+
+def _build_punchy_srt_from_words(
+    words: List[Dict[str, Any]],
+    max_words_per_cue: int = 4,
+    max_chars_per_cue: int = 28,
+) -> str:
+    groups = _group_words_into_phrases(words, max_words_per_cue=max_words_per_cue, max_chars_per_cue=max_chars_per_cue)
+    cues = [(g[0]['start'], g[-1]['end'], " ".join(x['text'] for x in g)) for g in groups]
+
+    blocks = []
+    for idx, (st, en, txt) in enumerate(cues, start=1):
+        en_safe = max(st + 0.30, en)
+        if idx < len(cues) and cues[idx][0] > st + 0.15:
+            en_safe = min(en_safe, cues[idx][0] - 0.02)
+        blocks.append(f"{idx}\n{_format_srt_ts(st)} --> {_format_srt_ts(en_safe)}\n{txt}\n")
+    return "\n".join(blocks)
+
+
+def _build_karaoke_ass_from_words(words: List[Dict[str, Any]]) -> str:
+    """
+    Gera arquivo SubStation Alpha (.ass) nativo em 1080x1920 para o FFmpeg:
+    - Posicionado exatamente no centro óptico da Safe Zone (x=484, y=1320), longe dos botões da direita
+      e acima da interface inferior do TikTok e do Instagram Reels.
+    - Cada palavra falada brilha em Verde-Esmeralda (#00D66C -> BGR &H006CD600&) sem piscar entre palavras.
+    """
+    font_name = "Segoe UI Black" if (Path(r"C:\Windows\Fonts\seguibl.ttf").exists()) else "Arial"
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        f"PlayResX: {VIDEO_W}\n"
+        f"PlayResY: {VIDEO_H}\n"
+        "WrapStyle: 0\n"
+        "ScaledBorderAndShadow: yes\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: Editorial,{font_name},44,&H00FFFFFF,&H006CD600,&H00070908,&H96000000,"
+        f"-1,0,0,0,100,100,0,0,1,4.5,2.2,5,{SAFE_LEFT},{VIDEO_W - SAFE_RIGHT},120,1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+
+    groups = _group_words_into_phrases(words, max_words_per_cue=4, max_chars_per_cue=25)
+    events_lines: List[str] = []
+
+    for g_idx, group in enumerate(groups):
+        next_group_start = groups[g_idx + 1][0]['start'] if (g_idx + 1) < len(groups) else None
+        for w_idx, w in enumerate(group):
+            st = max(0.0, w['start'])
+            if w_idx + 1 < len(group):
+                # Contíguo até o início da próxima palavra da mesma frase para zero flicker!
+                en = max(st + 0.08, group[w_idx + 1]['start'])
+            else:
+                en = max(st + 0.24, w['end'])
+                if next_group_start is not None and next_group_start > st + 0.12:
+                    en = min(en + 0.08, next_group_start - 0.01)
+
+            rendered_tokens = []
+            for k_idx, kw in enumerate(group):
+                safe_w = _escape_ass_word(kw['text'])
+                if k_idx == w_idx:
+                    rendered_tokens.append(r"{\c&H006CD600&\fscx105\fscy105}" + safe_w + r"{\c&H00FFFFFF&\fscx100\fscy100}")
+                else:
+                    rendered_tokens.append(safe_w)
+
+            line_txt = f"{{\\an5\\pos({SUBTITLE_POS_X},{SUBTITLE_POS_Y})}}" + " ".join(rendered_tokens)
+            events_lines.append(
+                f"Dialogue: 0,{_format_ass_ts(st)},{_format_ass_ts(en)},Editorial,,0,0,0,,{line_txt}"
+            )
+
+    return header + "\n".join(events_lines) + "\n"
+
+
+def _build_fallback_srt(text: str, total_duration: float) -> str:
+    words = _synthesize_proportional_words(text, total_duration)
+    return _build_punchy_srt_from_words(words)
+
+
+def _write_srt_and_ass(words: List[Dict[str, Any]], srt_dest: Path) -> Path:
+    srt_dest.parent.mkdir(parents=True, exist_ok=True)
+    srt_dest.write_text(_build_punchy_srt_from_words(words), encoding='utf-8')
+    ass_dest = srt_dest.with_suffix('.ass')
+    ass_dest.write_text(_build_karaoke_ass_from_words(words), encoding='utf-8')
+    return ass_dest
+
+
 async def _synthesize_tts_and_srt_async(
     text: str,
     audio_dest: Path,
@@ -458,8 +833,7 @@ async def _synthesize_tts_and_srt_async(
     rate: str = '+6%',
 ) -> bool:
     """
-    Gera narração neural em pt-BR via edge-tts 7.x e constrói legendas .srt curtas
-    (agrupadas a cada 4-6 palavras) para leitura dinâmica estilo TikTok/Reels.
+    Gera narração neural em pt-BR via edge-tts 7.x e grava legendas .srt + .ass karaoke.
     """
     import edge_tts
 
@@ -498,7 +872,6 @@ async def _synthesize_tts_and_srt_async(
                 if sent_txt:
                     sentence_events.append({'start': offset_s, 'end': offset_s + dur_s, 'text': sent_txt})
 
-    # Se o serviço retornou SentenceBoundary, interpola os timestamps palavra por palavra dentro de cada frase
     if not word_events and sentence_events:
         for sev in sentence_events:
             s_words = sev['text'].split()
@@ -512,74 +885,12 @@ async def _synthesize_tts_and_srt_async(
                 word_events.append({'start': cursor, 'end': cursor + w_dur, 'text': w})
                 cursor += w_dur
 
-    if word_events:
-        srt_content = _build_punchy_srt_from_words(word_events, max_words_per_cue=5, max_chars_per_cue=32)
-        srt_dest.write_text(srt_content, encoding='utf-8')
-        return True
+    if not word_events:
+        dur = probe_video_info(audio_dest)['duration'] or 18.0
+        word_events = _synthesize_proportional_words(clean_text, dur)
 
-    # Fallback: divide proporcionalmente pela duração real do áudio em blocos curtos de 5 palavras
-    dur = probe_video_info(audio_dest)['duration'] or 18.0
-    srt_dest.write_text(_build_fallback_srt(clean_text, dur), encoding='utf-8')
+    _write_srt_and_ass(word_events, srt_dest)
     return True
-
-
-def _format_srt_ts(seconds: float) -> str:
-    seconds = max(0.0, seconds)
-    hrs = int(seconds // 3600)
-    mins = int((seconds % 3600) // 60)
-    secs = int(seconds % 60)
-    ms = int(round((seconds - int(seconds)) * 1000))
-    if ms >= 1000:
-        ms = 999
-    return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
-
-
-def _build_punchy_srt_from_words(
-    words: List[Dict[str, Any]],
-    max_words_per_cue: int = 5,
-    max_chars_per_cue: int = 34,
-) -> str:
-    cues = []
-    group: List[Dict[str, Any]] = []
-    curr_chars = 0
-
-    for w in words:
-        w_txt = w['text']
-        if group and (
-            len(group) >= max_words_per_cue
-            or (curr_chars + 1 + len(w_txt)) > max_chars_per_cue
-            or group[-1]['text'].endswith(('.', '!', '?', ':', ';'))
-        ):
-            cues.append((group[0]['start'], group[-1]['end'], " ".join(x['text'] for x in group)))
-            group = []
-            curr_chars = 0
-        group.append(w)
-        curr_chars += len(w_txt) + (1 if curr_chars else 0)
-
-    if group:
-        cues.append((group[0]['start'], group[-1]['end'], " ".join(x['text'] for x in group)))
-
-    blocks = []
-    for idx, (st, en, txt) in enumerate(cues, start=1):
-        en_safe = max(st + 0.35, en)
-        if idx < len(cues):
-            en_safe = min(en_safe, cues[idx][0] - 0.02) if cues[idx][0] > st + 0.2 else en_safe
-        blocks.append(f"{idx}\n{_format_srt_ts(st)} --> {_format_srt_ts(en_safe)}\n{txt}\n")
-    return "\n".join(blocks)
-
-
-def _build_fallback_srt(text: str, total_duration: float) -> str:
-    words = text.split()
-    chunks = [" ".join(words[i:i + 5]) for i in range(0, len(words), 5)]
-    if not chunks:
-        return ""
-    step = total_duration / len(chunks)
-    blocks = []
-    for idx, ch in enumerate(chunks, start=1):
-        st = (idx - 1) * step
-        en = min(total_duration, idx * step - 0.04)
-        blocks.append(f"{idx}\n{_format_srt_ts(st)} --> {_format_srt_ts(max(st + 0.3, en))}\n{ch}\n")
-    return "\n".join(blocks)
 
 
 def synthesize_tts_and_srt(
@@ -596,7 +907,6 @@ def synthesize_tts_and_srt(
     except Exception as e:
         logger.warning("Edge-TTS falhou (%s). Acionando fallback automático gTTS pt-BR...", e)
 
-    # Fallback resiliente com gTTS (pt-BR) caso o endpoint da Microsoft gire versão de token
     try:
         from gtts import gTTS
         clean_text = re.sub(r'\s+', ' ', (text or '').strip())
@@ -611,7 +921,7 @@ def synthesize_tts_and_srt(
         if raw_mp3.exists():
             raw_mp3.unlink()
         dur = probe_video_info(audio_dest)['duration'] or 18.0
-        srt_dest.write_text(_build_fallback_srt(clean_text, dur), encoding='utf-8')
+        _write_srt_and_ass(_synthesize_proportional_words(clean_text, dur), srt_dest)
         return audio_dest.exists() and audio_dest.stat().st_size > 1000
     except Exception as fallback_err:
         logger.error("Erro fatal nos motores TTS (Edge-TTS e gTTS): %s", fallback_err)
@@ -627,16 +937,15 @@ def synthesize_voice_and_srt(
     rate: str = '+6%',
     voicebox_dir: str = r'C:\Projetos\voice',
     voicebox_profile: str = 'Minha Voz',
-    voicebox_model_size: str = '1.7B',
+    voicebox_model_size: str = '0.6B',
     voicebox_language: str = 'pt',
     voicebox_speed: float = 1.04,
 ) -> Dict[str, Any]:
     """
-    Orquestrador unificado de narração + legendas .srt sincronizadas:
-    - tts_provider='voicebox': sintetiza na sua voz clonada (Qwen3-TTS headless)
-      + acabamento acústico FFmpeg + timestamps palavra-a-palavra via faster-whisper (GPU).
-      Se houver qualquer falha, faz fallback seguro para Edge-TTS.
-    - tts_provider='edge': usa diretamente Edge-TTS neural.
+    Orquestrador unificado de narração + legendas (.srt + .ass karaoke):
+    - tts_provider='voicebox': sintetiza na voz clonada (Qwen3-TTS GPU/headless)
+      + acabamento acústico FFmpeg + timestamps palavra-a-palavra via faster-whisper.
+    - Fallback seguro para Edge-TTS se necessário.
     """
     clean_text = re.sub(r'\s+', ' ', (text or '').strip())
     if (tts_provider or 'edge').lower() == 'voicebox':
@@ -663,23 +972,21 @@ def synthesize_voice_and_srt(
                 except Exception:
                     pass
 
-            # Alinha legendas palavra-a-palavra com a fala clonada via faster-whisper local
             word_events = extract_word_timestamps_whisper(
                 audio_dest,
                 language=voicebox_language,
                 reference_text=clean_text,
             )
-            if word_events:
-                srt_content = _build_punchy_srt_from_words(word_events, max_words_per_cue=5, max_chars_per_cue=32)
-            else:
+            if not word_events:
                 dur = probe_video_info(audio_dest)['duration'] or 18.0
-                srt_content = _build_fallback_srt(clean_text, dur)
-            srt_dest.write_text(srt_content, encoding='utf-8')
+                word_events = _synthesize_proportional_words(clean_text, dur)
 
+            ass_dest = _write_srt_and_ass(word_events, srt_dest)
             return {
                 'ok': True,
                 'provider_used': 'voicebox',
                 'voice_label': f"{voicebox_profile} (Qwen3-TTS {voicebox_model_size})",
+                'ass_path': str(ass_dest),
                 'meta': vb_meta,
             }
         except Exception as vb_err:
@@ -699,6 +1006,7 @@ def synthesize_voice_and_srt(
         'ok': ok,
         'provider_used': 'edge',
         'voice_label': voice,
+        'ass_path': str(srt_dest.with_suffix('.ass')),
         'meta': {},
     }
 
@@ -708,70 +1016,110 @@ def _escape_ffmpeg_subpath(path: Path) -> str:
     return str(path.resolve()).replace('\\', '/').replace(':', '\\:').replace("'", r"\'")
 
 
+def _prepare_temp_subtitle_filter(subtitles_srt: Path, tag: str) -> Tuple[Path, str]:
+    """
+    Prefere o arquivo .ass Karaoke em 1080x1920 quando disponível;
+    caso contrário aplica fallback estilizado sobre .srt na Safe Zone.
+    """
+    ass_candidate = subtitles_srt.with_suffix('.ass')
+    if ass_candidate.exists() and ass_candidate.stat().st_size > 80:
+        tmp_sub = Path(tempfile.gettempdir()) / f"ufp_{tag}_{os.getpid()}.ass"
+        shutil.copyfile(ass_candidate, tmp_sub)
+        escaped = _escape_ffmpeg_subpath(tmp_sub)
+        return tmp_sub, f"subtitles='{escaped}'"
+
+    tmp_sub = Path(tempfile.gettempdir()) / f"ufp_{tag}_{os.getpid()}.srt"
+    shutil.copyfile(subtitles_srt, tmp_sub)
+    escaped = _escape_ffmpeg_subpath(tmp_sub)
+    sub_style = (
+        "FontName=Segoe UI Black,FontSize=13,PrimaryColour=&H00FFFFFF,"
+        "OutlineColour=&H00080A09,BackColour=&H80000000,BorderStyle=1,"
+        "Outline=2,Shadow=1,Bold=1,Alignment=2,MarginL=24,MarginR=58,MarginV=84"
+    )
+    return tmp_sub, f"subtitles='{escaped}':force_style='{sub_style}'"
+
+
 def render_vertical_video_from_clip(
     source_video: Path,
     frame_overlay_png: Path,
     narration_mp3: Path,
     subtitles_srt: Path,
     output_mp4: Path,
-    duck_original_audio: float = 0.14,
+    duck_original_audio: float = 0.0,
+    cta_toast_png: Optional[Path] = None,
 ) -> Path:
     """
     Compõe o vídeo 9:16 (1080x1920) para os modos 'video_clip' e 'google_flow':
-    - Faz loop suave ou corte do vídeo-fonte para casar com a duração exata da narração.
-    - Preenche a janela central (1080x950 em y=500) com fundo ambient blur + vídeo nítido centralizado.
-    - Aplica o frame institucional com título da matéria acima e CTA abaixo.
-    - Desenha barra de progresso esmeralda e queima as legendas dinâmicas na zona limpa inferior.
+    - Se o vídeo-fonte já for vertical (9:16), preenche 100% Full-Bleed!
+    - Se for horizontal (16:9), preenche o canvas 1080x1920 inteiro com Atmospheric Motion Blur
+      escuro (zero barras pretas mortas e zero linhas verdes duras!) + quadro nítido centralizado.
+    - Por padrão muta o áudio original de terceiros (duck_original_audio=0.0) para evitar
+      silenciamento por música com copyright no TikTok e Instagram.
+    - Exibe Toast CTA apenas nos últimos 2,5s + legendas Karaoke .ass na Safe Zone.
     """
     audio_info = probe_video_info(narration_mp3)
     vid_info = probe_video_info(source_video)
-    target_dur = max(6.0, audio_info['duration'] + 0.6)
+    target_dur = max(6.0, audio_info['duration'] + 0.5)
+    cta_start = round(max(2.5, target_dur - 2.6), 2)
+    bar_w = CARD_X2 - CARD_X1
 
-    # Copia o SRT para um arquivo temporário curto caso o caminho tenha caracteres especiais
-    tmp_srt = Path(tempfile.gettempdir()) / f"ufp_sub_{os.getpid()}.srt"
-    shutil.copyfile(subtitles_srt, tmp_srt)
-    srt_escaped = _escape_ffmpeg_subpath(tmp_srt)
+    tmp_sub, sub_filter = _prepare_temp_subtitle_filter(subtitles_srt, tag='clip')
 
-    # No estilo ASS (PlayRes default 384x288), Alignment=2 (bottom-center) com MarginV=44
-    # posiciona a legenda exatamente na faixa limpa entre a janela do vídeo (y=1450) e o card CTA (y=1690)!
-    sub_style = (
-        "FontName=Segoe UI Black,FontSize=11,PrimaryColour=&H00FFFFFF,"
-        "OutlineColour=&H00000000,BackColour=&H80000000,BorderStyle=1,"
-        "Outline=2,Shadow=1,Bold=1,Alignment=2,MarginV=39"
-    )
+    src_w = max(1, int(vid_info.get('width') or 1920))
+    src_h = max(1, int(vid_info.get('height') or 1080))
+    is_vertical_source = (src_w / src_h) <= 0.82
 
     cmd = ['ffmpeg', '-y']
-    # Se o clipe for mais curto que a narração (ex: vídeo de 8s do Google Flow), faz loop contínuo!
     if 0 < vid_info['duration'] < target_dur:
-        cmd.extend(['-stream_loop', '-1'])
+        cmd.extend(['-stream_loop', '-1', '-t', f"{target_dur + 0.8:.2f}"])
     cmd.extend(['-i', str(source_video)])
     cmd.extend(['-i', str(frame_overlay_png)])
-    cmd.extend(['-i', str(narration_mp3)])
 
-    vf_complex = [
-        # Fundo ambient blur 1080x950
-        f"[0:v]scale={VIDEO_W}:{VIEWPORT_H}:force_original_aspect_ratio=increase,"
-        f"crop={VIDEO_W}:{VIEWPORT_H},boxblur=24:4,eq=brightness=-0.22:saturation=1.15[vbg]",
-        # Vídeo principal nítido ajustado sem cortar cabeças/bordas dentro de 1080x950
-        f"[0:v]scale={VIDEO_W}:{VIEWPORT_H}:force_original_aspect_ratio=decrease[vfg]",
-        "[vbg][vfg]overlay=(W-w)/2:(H-h)/2[vport]",
-        # Posiciona o viewport na tela 1080x1920 em y=500
-        f"color=c=#0A0A0A:s={VIDEO_W}x{VIDEO_H}:r=30[base]",
-        f"[base][vport]overlay=0:{VIEWPORT_Y}:shortest=1[vstaged]",
-        # Sobrepõe o cabeçalho com Título Acima + Rodapé CTA
-        "[vstaged][1:v]overlay=0:0[vframed]",
-        # Barra de progresso verde-esmeralda na base do vídeo (y=1444..1450)
-        f"[vframed]drawbox=x=0:y={FOOTER_Y - 6}:w='iw*min(1,t/{target_dur:.2f})':h=6:color=#00D66C@1.0:t=fill,"
-        f"subtitles='{srt_escaped}':force_style='{sub_style}'[vout]",
-    ]
+    has_cta = bool(cta_toast_png and Path(cta_toast_png).exists())
+    if has_cta:
+        cmd.extend(['-loop', '1', '-framerate', '30', '-t', f"{target_dur:.2f}", '-i', str(cta_toast_png)])
+    cmd.extend(['-i', str(narration_mp3)])
+    audio_idx = 3 if has_cta else 2
+
+    vf_complex: List[str] = []
+    if is_vertical_source:
+        vf_complex.append(
+            f"[0:v]scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=increase,"
+            f"crop={VIDEO_W}:{VIDEO_H},setsar=1[vstaged]"
+        )
+    else:
+        # Fundo Atmospheric Motion Blur ultra-rápido (downscale -> blur -> upscale) + split seguro sem deadlock
+        fg_max_h = 620
+        vf_complex.extend([
+            "[0:v]split=2[vsrc_bg][vsrc_fg]",
+            f"[vsrc_bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,"
+            f"boxblur=12:3,eq=brightness=-0.30:saturation=1.12,scale={VIDEO_W}:{VIDEO_H},setsar=1[vbg]",
+            f"[vsrc_fg]scale={VIDEO_W}:{fg_max_h}:force_original_aspect_ratio=decrease,setsar=1[vfg]",
+            "[vbg][vfg]overlay=(W-w)/2:575[vstaged]",
+        ])
+
+    vf_complex.append("[vstaged][1:v]overlay=0:0[vframed]")
+    curr_v = "[vframed]"
+
+    if has_cta:
+        vf_complex.extend([
+            f"[2:v]format=rgba,fade=t=in:st={cta_start}:d=0.32:alpha=1[vcta]",
+            f"{curr_v}[vcta]overlay=0:0:enable='between(t,{cta_start},{target_dur:.2f})'[vwithcta]",
+        ])
+        curr_v = "[vwithcta]"
+
+    vf_complex.append(
+        f"{curr_v}drawbox=x={CARD_X1}:y={PROGRESS_Y}:w='{bar_w}*min(1,t/{target_dur:.2f})':h=5:color=#00D66C@0.95:t=fill,"
+        f"{sub_filter}[vout]"
+    )
 
     if vid_info.get('has_audio') and duck_original_audio > 0.01:
         vf_complex.append(f"[0:a]volume={duck_original_audio:.2f}[aorig]")
-        vf_complex.append("[2:a]volume=1.05[avoice]")
+        vf_complex.append(f"[{audio_idx}:a]volume=1.05[avoice]")
         vf_complex.append("[avoice][aorig]amix=inputs=2:duration=first:dropout_transition=2[aout]")
         audio_map = '[aout]'
     else:
-        audio_map = '2:a'
+        audio_map = f'{audio_idx}:a'
 
     cmd.extend([
         '-filter_complex', ';'.join(vf_complex),
@@ -791,85 +1139,129 @@ def render_vertical_video_from_clip(
 
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
         if res.returncode != 0:
-            raise RuntimeError(f"FFmpeg falhou (code {res.returncode}): {res.stderr[-600:]}")
+            raise RuntimeError(f"FFmpeg falhou (code {res.returncode}): {res.stderr[-700:]}")
     finally:
-        if tmp_srt.exists():
+        if tmp_sub.exists():
             try:
-                tmp_srt.unlink()
+                tmp_sub.unlink()
             except Exception:
                 pass
 
-    logger.info("🎬 Vídeo 9:16 (clipe) renderizado: %s (%.1fs)", output_mp4, target_dur)
+    logger.info("🎬 Vídeo 9:16 Full-Bleed (clipe) renderizado: %s (%.1fs)", output_mp4, target_dur)
     return output_mp4
 
 
 def render_animated_news_reel(
     cover_image_path: Path,
     frame_overlay_png: Path,
-    highlights_overlay_png: Path,
+    highlights_overlay_png: Optional[Path],
     narration_mp3: Path,
     subtitles_srt: Path,
     output_mp4: Path,
+    progressive_card_pngs: Optional[List[Path]] = None,
+    cta_toast_png: Optional[Path] = None,
 ) -> Path:
     """
-    Compõe o vídeo 9:16 (1080x1920) para o modo 'animated_reel' (padrão diário quando só há foto):
-    - Prepara a foto em alta resolução e aplica movimento cinematográfico Ken Burns (zoom + pan fluido 30fps).
-    - Na segunda metade do vídeo (ex: após 52% da duração), faz fade-in suave do card de 3 Pontos-Chave
-      sobre a imagem em movimento para manter retenção máxima até o CTA final!
-    - Aplica cabeçalho com título acima, barra de progresso esmeralda, locução pt-BR e legendas sincronizadas.
+    Compõe o vídeo 9:16 Full-Bleed (1080x1920) para o modo 'animated_reel':
+    - Movimento cinematográfico Ken Burns 100% tela cheia (1080x1920, 30fps, zero barras pretas).
+    - Coreografia temporal de agência:
+        * 0% .. 20%: Gancho visual limpo (apenas imagem viva + manchete com destaque esmeralda + legenda Karaoke).
+        * 20% .. 87%: Revelação progressiva (1 card glass por vez: 01/03 -> 02/03 -> 03/03) com fade suave.
+        * Últimos ~2,5s (87% .. 100%): Toast CTA elegante dentro da Safe Zone.
     """
     audio_info = probe_video_info(narration_mp3)
-    target_dur = max(12.0, audio_info['duration'] + 0.6)
+    target_dur = max(10.0, audio_info['duration'] + 0.55)
     total_frames = int(math.ceil(target_dur * 30)) + 15
-    highlights_start = round(target_dur * 0.50, 2)
-    highlights_end = round(max(highlights_start + 2.0, target_dur - 0.5), 2)
+    bar_w = CARD_X2 - CARD_X1
 
-    # Prepara imagem base oversampled (1620x1425, proporção exata de 1080x950) para zoompan sem serrilhado
+    # Imagem base oversampled 9:16 (1350x2400) para zoompan Full-Bleed sem serrilhado
     work_dir = output_mp4.parent
     work_dir.mkdir(parents=True, exist_ok=True)
-    hi_cover = work_dir / '_kenburns_source.jpg'
+    hi_cover = work_dir / '_kenburns_fullbleed.jpg'
     src_im = Image.open(cover_image_path).convert('RGB')
-    src_im = ImageOps.fit(src_im, (1620, 1425), method=Image.Resampling.LANCZOS)
+    src_im = ImageOps.fit(src_im, (1350, 2400), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
     src_im.save(hi_cover, format='JPEG', quality=95)
 
-    tmp_srt = Path(tempfile.gettempdir()) / f"ufp_anim_{os.getpid()}.srt"
-    shutil.copyfile(subtitles_srt, tmp_srt)
-    srt_escaped = _escape_ffmpeg_subpath(tmp_srt)
+    tmp_sub, sub_filter = _prepare_temp_subtitle_filter(subtitles_srt, tag='anim')
 
-    sub_style = (
-        "FontName=Segoe UI Black,FontSize=11,PrimaryColour=&H00FFFFFF,"
-        "OutlineColour=&H00000000,BackColour=&H80000000,BorderStyle=1,"
-        "Outline=2,Shadow=1,Bold=1,Alignment=2,MarginV=39"
-    )
+    cards: List[Path] = [Path(p) for p in (progressive_card_pngs or []) if Path(p).exists()]
+    if not cards and highlights_overlay_png and Path(highlights_overlay_png).exists():
+        cards = [Path(highlights_overlay_png)]
 
-    vf_complex = [
-        # Ken Burns suave (zoom 1.0 -> 1.16 com leve deslocamento horizontal/vertical)
-        f"[0:v]zoompan=z='min(zoom+0.00032,1.16)':"
-        f"x='iw/2-(iw/zoom/2)+((iw-iw/zoom)*0.22*sin(on/95))':"
-        f"y='ih/2-(ih/zoom/2)':"
-        f"d={total_frames}:s={VIDEO_W}x{VIEWPORT_H}:fps=30[vkb]",
-        # Card de destaques entra com fade suave na metade final do vídeo
-        f"[2:v]format=rgba,fade=t=in:st={highlights_start}:d=0.45:alpha=1,"
-        f"fade=t=out:st={highlights_end}:d=0.35:alpha=1[vhcard]",
-        f"[vkb][vhcard]overlay=0:0:enable='between(t,{highlights_start},{target_dur:.2f})'[vport]",
-        f"color=c=#0A0A0A:s={VIDEO_W}x{VIDEO_H}:r=30:d={target_dur:.2f}[base]",
-        f"[base][vport]overlay=0:{VIEWPORT_Y}:shortest=1[vstaged]",
-        "[vstaged][1:v]overlay=0:0[vframed]",
-        f"[vframed]drawbox=x=0:y={FOOTER_Y - 6}:w='iw*min(1,t/{target_dur:.2f})':h=6:color=#00D66C@1.0:t=fill,"
-        f"subtitles='{srt_escaped}':force_style='{sub_style}'[vout]",
-    ]
+    has_cta = bool(cta_toast_png and Path(cta_toast_png).exists())
+
+    # Janelas temporais progressivas sem sobreposição
+    cta_dur = 2.5 if target_dur >= 13.0 else 2.0
+    cta_start = round(max(target_dur * 0.84, target_dur - cta_dur), 2)
+    cards_window_start = round(min(3.8, target_dur * 0.20), 2)
+    cards_window_end = round(max(cards_window_start + 3.0, cta_start - 0.12), 2)
 
     cmd = [
         'ffmpeg', '-y',
-        '-loop', '1', '-i', str(hi_cover),
-        '-i', str(frame_overlay_png),
-        '-loop', '1', '-i', str(highlights_overlay_png),
-        '-i', str(narration_mp3),
+        '-loop', '1', '-framerate', '30', '-t', f"{target_dur + 1.0:.2f}", '-i', str(hi_cover),   # [0:v]
+        '-i', str(frame_overlay_png),                                                             # [1:v]
+    ]
+
+    next_idx = 2
+    card_specs: List[Tuple[int, float, float]] = []
+    if cards:
+        slot_dur = (cards_window_end - cards_window_start) / len(cards)
+        for i, cpath in enumerate(cards):
+            st = round(cards_window_start + i * slot_dur, 2)
+            en = round(cards_window_start + (i + 1) * slot_dur - 0.06, 2)
+            cmd.extend(['-loop', '1', '-framerate', '30', '-t', f"{target_dur:.2f}", '-i', str(cpath)])
+            card_specs.append((next_idx, st, en))
+            next_idx += 1
+
+    cta_idx: Optional[int] = None
+    if has_cta:
+        cmd.extend(['-loop', '1', '-framerate', '30', '-t', f"{target_dur:.2f}", '-i', str(cta_toast_png)])
+        cta_idx = next_idx
+        next_idx += 1
+
+    cmd.extend(['-i', str(narration_mp3)])
+    audio_idx = next_idx
+
+    vf_complex: List[str] = [
+        # Ken Burns Full-Bleed 1080x1920 suave
+        f"[0:v]zoompan=z='min(zoom+0.00028,1.15)':"
+        f"x='iw/2-(iw/zoom/2)+((iw-iw/zoom)*0.20*sin(on/90))':"
+        f"y='ih/2-(ih/zoom/2)+((ih-ih/zoom)*0.10*cos(on/110))':"
+        f"d={total_frames}:s={VIDEO_W}x{VIDEO_H}:fps=30,setsar=1[vkb]",
+        # Aplica Scrim Cinematográfico + Pill Editoria + Manchete Esmeralda + Marca d'água sutil
+        "[vkb][1:v]overlay=0:0[vframed]",
+    ]
+    curr_v = "[vframed]"
+
+    for inp_idx, st, en in card_specs:
+        fade_out_st = round(max(st + 0.40, en - 0.28), 2)
+        v_card_lbl = f"[vcard{inp_idx}]"
+        v_out_lbl = f"[vstep{inp_idx}]"
+        vf_complex.extend([
+            f"[{inp_idx}:v]format=rgba,fade=t=in:st={st}:d=0.32:alpha=1,"
+            f"fade=t=out:st={fade_out_st}:d=0.26:alpha=1{v_card_lbl}",
+            f"{curr_v}{v_card_lbl}overlay=0:0:enable='between(t,{st},{en})'{v_out_lbl}",
+        ])
+        curr_v = v_out_lbl
+
+    if cta_idx is not None:
+        vf_complex.extend([
+            f"[{cta_idx}:v]format=rgba,fade=t=in:st={cta_start}:d=0.32:alpha=1[vcta]",
+            f"{curr_v}[vcta]overlay=0:0:enable='between(t,{cta_start},{target_dur:.2f})'[vwithcta]",
+        ])
+        curr_v = "[vwithcta]"
+
+    vf_complex.append(
+        f"{curr_v}drawbox=x={CARD_X1}:y={PROGRESS_Y}:w='{bar_w}*min(1,t/{target_dur:.2f})':h=5:color=#00D66C@0.95:t=fill,"
+        f"{sub_filter}[vout]"
+    )
+
+    cmd.extend([
         '-filter_complex', ';'.join(vf_complex),
         '-map', '[vout]',
-        '-map', '3:a',
+        '-map', f'{audio_idx}:a',
         '-t', f"{target_dur:.2f}",
         '-r', '30',
         '-c:v', 'libx264',
@@ -880,19 +1272,19 @@ def render_animated_news_reel(
         '-b:a', '192k',
         '-movflags', '+faststart',
         str(output_mp4),
-    ]
+    ])
 
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
         if res.returncode != 0:
-            raise RuntimeError(f"FFmpeg animated_reel falhou (code {res.returncode}): {res.stderr[-600:]}")
+            raise RuntimeError(f"FFmpeg animated_reel falhou (code {res.returncode}): {res.stderr[-700:]}")
     finally:
-        for f in (tmp_srt, hi_cover):
+        for f in (tmp_sub, hi_cover):
             if f.exists():
                 try:
                     f.unlink()
                 except Exception:
                     pass
 
-    logger.info("🎬 Vídeo 9:16 (animated_reel) renderizado: %s (%.1fs)", output_mp4, target_dur)
+    logger.info("🎬 Vídeo 9:16 Full-Bleed (animated_reel) renderizado: %s (%.1fs)", output_mp4, target_dur)
     return output_mp4

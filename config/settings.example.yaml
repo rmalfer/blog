@@ -34,7 +34,7 @@ social:
   tts_provider: "voicebox"
   voicebox_dir: "C:/Projetos/voice"
   voicebox_profile: "Minha Voz"
-  voicebox_model_size: "1.7B"
+  voicebox_model_size: "0.6B"
   voicebox_language: "pt"
   voicebox_speed: 1.04
   tts_voice: "pt-BR-AntonioNeural"

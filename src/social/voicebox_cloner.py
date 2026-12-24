@@ -26,6 +26,7 @@ import requests
 logger = logging.getLogger(__name__)
 
 DEFAULT_VOICEBOX_DIR = Path(r'C:\Projetos\voice')
+PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 WORKER_SCRIPT = Path(__file__).resolve().parent / 'voicebox_worker.py'
 
 
@@ -53,6 +54,12 @@ def list_voicebox_profiles(voicebox_dir: Path = DEFAULT_VOICEBOX_DIR) -> List[Di
 
 
 def resolve_voicebox_venv_python(voicebox_dir: Path = DEFAULT_VOICEBOX_DIR) -> Optional[Path]:
+    # Prioridade 1: venv dedicado com PyTorch CUDA (RTX 5070 Ti) no projeto blog (20x mais rápido)
+    gpu_venv = PROJECT_DIR / '.venv_voice_gpu' / 'Scripts' / 'python.exe'
+    if gpu_venv.exists():
+        return gpu_venv
+
+    # Prioridade 2: venv original do projeto Voicebox
     for rel in (
         Path('backend') / 'venv' / 'Scripts' / 'python.exe',
         Path('venv') / 'Scripts' / 'python.exe',
@@ -126,6 +133,25 @@ def _try_http_voicebox_generate(
     raise TimeoutError(f"Timeout aguardando geração Voicebox HTTP ({gen_id})")
 
 
+def _release_ollama_vram(ollama_base_url: str = 'http://localhost:11434') -> None:
+    """Descarrega modelos ativos do Ollama da VRAM antes da síntese TTS na GPU."""
+    try:
+        ps = requests.get(f"{ollama_base_url.rstrip('/')}/api/ps", timeout=2)
+        if ps.status_code != 200:
+            return
+        for m in ps.json().get('models', []):
+            name = m.get('name')
+            if name:
+                requests.post(
+                    f"{ollama_base_url.rstrip('/')}/api/generate",
+                    json={'model': name, 'keep_alive': 0},
+                    timeout=5,
+                )
+                logger.info("🧹 Modelo Ollama '%s' descarregado da VRAM para liberar GPU ao TTS.", name)
+    except Exception:
+        pass
+
+
 def synthesize_cloned_voice_wav(
     text: str,
     output_wav: Path,
@@ -173,6 +199,10 @@ def synthesize_cloned_voice_wav(
         raise FileNotFoundError(
             f"Python venv do Voicebox não encontrado em {voicebox_dir}\\backend\\venv\\Scripts\\python.exe"
         )
+
+    # Libera VRAM do Ollama antes de carregar o Qwen3-TTS na RTX GPU (evita thrashing WDDM)
+    if '.venv_voice_gpu' in str(venv_python):
+        _release_ollama_vram()
 
     with tempfile.NamedTemporaryFile('w', suffix='.txt', encoding='utf-8', delete=False) as tf:
         tf.write(clean_text)

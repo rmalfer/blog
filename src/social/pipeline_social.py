@@ -30,7 +30,7 @@ from .media_builder import (
     render_9x16_frame_overlay,
     render_animated_news_reel,
     render_carousel_slides,
-    render_highlights_overlay_card,
+    render_progressive_highlight_cards,
     render_reel_cover,
     render_vertical_video_from_clip,
     resolve_article_image,
@@ -221,6 +221,7 @@ def build_social_assets_for_article(
     tts_provider: str = '',
     voicebox_profile: str = '',
     voicebox_model_size: str = '',
+    voicebox_speed: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     Gera todos os arquivos prontos de uma notícia em data/social/output/<slug>/:
@@ -242,9 +243,9 @@ def build_social_assets_for_article(
     tts_rate = social_cfg.get('tts_rate', '+6%')
     vb_dir = social_cfg.get('voicebox_dir', r'C:\Projetos\voice')
     vb_profile = voicebox_profile or social_cfg.get('voicebox_profile', 'Minha Voz')
-    vb_model = voicebox_model_size or social_cfg.get('voicebox_model_size', '1.7B')
+    vb_model = voicebox_model_size or social_cfg.get('voicebox_model_size', '0.6B')
     vb_lang = social_cfg.get('voicebox_language', 'pt')
-    vb_speed = float(social_cfg.get('voicebox_speed', 1.04))
+    vb_speed = float(voicebox_speed) if voicebox_speed is not None else float(social_cfg.get('voicebox_speed', 1.04))
 
     slug = article.get('slug') or slugify(article['title'])
     article = dict(article)
@@ -289,28 +290,7 @@ def build_social_assets_for_article(
 
     audio_dur = probe_video_info(narration_mp3)['duration'] or 20.0
 
-    # 4. Frame institucional 9:16 com TÍTULO DA MATÉRIA ACIMA + Capa + Carrossel 4:5
-    frame_png = art_out_dir / f"{slug}_frame.png"
-    render_9x16_frame_overlay(
-        headline=script_pkg['hook_headline'],
-        category_name=script_pkg['category_name'],
-        dest_png=frame_png,
-        portal_domain=portal_domain,
-        social_handle=social_handle,
-    )
-
-    cover_jpg = art_out_dir / f"{slug}_cover.jpg"
-    render_reel_cover(cover_img_path, frame_png, cover_jpg)
-
-    carousel_slides = render_carousel_slides(
-        cover_image_path=cover_img_path,
-        script_pkg=script_pkg,
-        out_dir=art_out_dir,
-        portal_domain=portal_domain,
-        social_handle=social_handle,
-    )
-
-    # 5. Decisão inteligente do modo de vídeo 9:16
+    # 4. Decisão inteligente do modo de vídeo 9:16 antes de montar o overlay
     effective_mode = mode
     clipped_video: Optional[Path] = None
 
@@ -340,6 +320,43 @@ def build_social_assets_for_article(
             if clipped_video:
                 effective_mode = 'video_clip'
 
+    if not (clipped_video and effective_mode in ('video_clip', 'google_flow')):
+        effective_mode = 'animated_reel'
+
+    # 5. Overlay Editorial Full-Bleed 9:16 + Cards Progressivos + Capa + Carrossel 4:5
+    frame_png = art_out_dir / f"{slug}_frame.png"
+    render_9x16_frame_overlay(
+        headline=script_pkg['hook_headline'],
+        category_name=script_pkg['category_name'],
+        dest_png=frame_png,
+        portal_domain=portal_domain,
+        social_handle=social_handle,
+        headline_marked=script_pkg.get('hook_headline_marked', ''),
+        mode_hint=effective_mode,
+    )
+
+    cover_jpg = art_out_dir / f"{slug}_cover.jpg"
+    render_reel_cover(cover_img_path, frame_png, cover_jpg)
+
+    carousel_slides = render_carousel_slides(
+        cover_image_path=cover_img_path,
+        script_pkg=script_pkg,
+        out_dir=art_out_dir,
+        portal_domain=portal_domain,
+        social_handle=social_handle,
+    )
+
+    progressive_cards, cta_toast_png = render_progressive_highlight_cards(
+        bullets=script_pkg['bullets'],
+        out_dir=art_out_dir,
+        slug=slug,
+        portal_domain=portal_domain,
+        social_handle=social_handle,
+    )
+
+    # Por padrão keep_original_clip_audio=0.0 para impedir silenciamento por trilha com copyright no TikTok
+    keep_clip_audio = float(social_cfg.get('keep_original_clip_audio', 0.0))
+
     reel_mp4 = art_out_dir / f"{slug}_reel.mp4"
     if clipped_video and effective_mode in ('video_clip', 'google_flow'):
         render_vertical_video_from_clip(
@@ -348,19 +365,19 @@ def build_social_assets_for_article(
             narration_mp3=narration_mp3,
             subtitles_srt=subtitles_srt,
             output_mp4=reel_mp4,
-            duck_original_audio=0.14 if effective_mode == 'video_clip' else 0.0,
+            duck_original_audio=keep_clip_audio if effective_mode == 'video_clip' else 0.0,
+            cta_toast_png=cta_toast_png,
         )
     else:
-        effective_mode = 'animated_reel'
-        highlights_png = art_out_dir / f"{slug}_highlights.png"
-        render_highlights_overlay_card(script_pkg['bullets'], highlights_png)
         render_animated_news_reel(
             cover_image_path=cover_img_path,
             frame_overlay_png=frame_png,
-            highlights_overlay_png=highlights_png,
+            highlights_overlay_png=progressive_cards[0] if progressive_cards else None,
             narration_mp3=narration_mp3,
             subtitles_srt=subtitles_srt,
             output_mp4=reel_mp4,
+            progressive_card_pngs=progressive_cards,
+            cta_toast_png=cta_toast_png,
         )
 
     # 6. Salva legendas prontas e manifesto JSON
@@ -405,6 +422,7 @@ def run_social_pipeline(
     tts_provider: str = '',
     voicebox_profile: str = '',
     voicebox_model_size: str = '',
+    voicebox_speed: Optional[float] = None,
     include_drafts: bool = False,
     dry_run: bool = False,
     force: bool = False,
@@ -516,6 +534,7 @@ def run_social_pipeline(
                     tts_provider=tts_provider,
                     voicebox_profile=voicebox_profile,
                     voicebox_model_size=voicebox_model_size,
+                    voicebox_speed=voicebox_speed,
                 )
                 summary['processed'] += 1
                 item_report['mode_used'] = manifest['mode_used']

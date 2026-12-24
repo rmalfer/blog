@@ -80,8 +80,9 @@ def cmd_status(args):
     vb_py = resolve_voicebox_venv_python(vb_dir)
     vb_profiles = list_voicebox_profiles(vb_dir)
     vb_prof_names = ", ".join(f"{p['name']} ({p['language']})" for p in vb_profiles) if vb_profiles else "nenhum"
-    print(f"   Voicebox Clonagem ({social_cfg.get('tts_provider', 'voicebox')}):  {'✅ Pronto' if (vb_py and vb_profiles) else '⚠️ Não encontrado'}")
-    print(f"      -> Perfil padrão: '{social_cfg.get('voicebox_profile', 'Minha Voz')}' | Modelo: Qwen3-TTS {social_cfg.get('voicebox_model_size', '1.7B')}")
+    vb_accel = "GPU CUDA (.venv_voice_gpu)" if (vb_py and '.venv_voice_gpu' in str(vb_py)) else "CPU (Voicebox venv)"
+    print(f"   Voicebox Clonagem ({social_cfg.get('tts_provider', 'voicebox')}):  {'✅ Pronto' if (vb_py and vb_profiles) else '⚠️ Não encontrado'} [{vb_accel}]")
+    print(f"      -> Perfil padrão: '{social_cfg.get('voicebox_profile', 'Minha Voz')}' | Modelo: Qwen3-TTS {social_cfg.get('voicebox_model_size', '0.6B')} | Ritmo: {social_cfg.get('voicebox_speed', 1.04)}x")
     print(f"      -> Perfis salvos em {vb_dir}: {vb_prof_names}")
 
     # 3. Instagram Graph API
@@ -146,6 +147,7 @@ def cmd_generate(args):
         tts_provider=args.tts_provider or '',
         voicebox_profile=args.voice_profile or '',
         voicebox_model_size=args.voice_model or '',
+        voicebox_speed=args.voice_speed,
         include_drafts=args.include_drafts,
         dry_run=True,
         force=True,
@@ -180,6 +182,7 @@ def cmd_run(args):
         tts_provider=args.tts_provider or '',
         voicebox_profile=args.voice_profile or '',
         voicebox_model_size=args.voice_model or '',
+        voicebox_speed=args.voice_speed,
         include_drafts=args.include_drafts,
         dry_run=args.dry_run,
         force=args.force,
@@ -376,6 +379,7 @@ def main():
     p_gen.add_argument('--tts-provider', choices=['voicebox', 'edge'], default=None, help='Motor de voz: voicebox (sua voz clonada) ou edge')
     p_gen.add_argument('--voice-profile', default=None, help="Perfil do Voicebox (padrão: 'Minha Voz')")
     p_gen.add_argument('--voice-model', choices=['0.6B', '1.7B'], default=None, help='Tamanho do modelo Qwen3-TTS (0.6B ou 1.7B)')
+    p_gen.add_argument('--voice-speed', type=float, default=None, help='Ritmo da voz clonada (ex.: 1.00 natural, 1.04 dinâmico)')
     p_gen.add_argument('--include-drafts', action='store_true', help='Incluir artigos em rascunho no Supabase')
     p_gen.add_argument('--config', default=None)
     p_gen.set_defaults(func=cmd_generate)
@@ -394,6 +398,7 @@ def main():
     p_run.add_argument('--tts-provider', choices=['voicebox', 'edge'], default=None)
     p_run.add_argument('--voice-profile', default=None)
     p_run.add_argument('--voice-model', choices=['0.6B', '1.7B'], default=None)
+    p_run.add_argument('--voice-speed', type=float, default=None)
     p_run.add_argument('--include-drafts', action='store_true')
     p_run.add_argument('--dry-run', action='store_true')
     p_run.add_argument('--force', action='store_true', help='Republica mesmo se já marcado no histórico')

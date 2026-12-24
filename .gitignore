@@ -8,8 +8,10 @@ ENV/
 config/client_secret.json
 config/settings.yaml
 data/token.json
+data/token_analytics.json
 data/social_tokens.json
 data/social/
+data/intelligence/
 *.env
 .env
 

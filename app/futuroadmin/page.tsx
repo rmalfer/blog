@@ -452,6 +452,13 @@ export default function AdminPage() {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
+            href="/futuroadmin/inteligencia"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-black hover:bg-neutral-800 text-emerald-400 text-xs font-extrabold uppercase rounded-lg transition-colors shadow-sm"
+          >
+            <Sparkles className="w-4 h-4 text-emerald-400" />
+            <span>Inteligência & Concorrentes</span>
+          </Link>
+          <Link
             href="/futuroadmin/sync"
             className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold uppercase rounded-lg transition-colors"
           >

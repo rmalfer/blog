@@ -127,9 +127,31 @@ def _parse_highlighted_words(headline: str, headline_marked: str = '') -> List[T
             is_hi = part.startswith('**') and part.endswith('**') and len(part) > 4
             clean_part = part[2:-2] if is_hi else part
             for w in clean_part.split():
-                tokens.append((w, is_hi))
-        if any(flag for _, flag in tokens):
-            return tokens
+                if tokens and w in ('?', '!', '.', ',', ':', ';'):
+                    prev_w, prev_hi = tokens[-1]
+                    tokens[-1] = (prev_w + w, prev_hi)
+                elif tokens and re.match(r'^[?!.,:;]+$', w):
+                    prev_w, prev_hi = tokens[-1]
+                    tokens[-1] = (prev_w + w, prev_hi)
+                else:
+                    tokens.append((w, is_hi))
+        # Cola pontuação inicial solta após fechamento de '**' (ex: '**sistema real**?')
+        merged: List[Tuple[str, bool]] = []
+        for idx_p, part in enumerate(parts):
+            if not part:
+                continue
+            is_hi = part.startswith('**') and part.endswith('**') and len(part) > 4
+            clean_part = part[2:-2] if is_hi else part
+            if not is_hi and merged and clean_part and clean_part[0] in '?!.,:;':
+                punct_match = re.match(r'^([?!.,:;]+)(.*)$', clean_part)
+                if punct_match:
+                    prev_w, prev_hi = merged[-1]
+                    merged[-1] = (prev_w + punct_match.group(1), prev_hi)
+                    clean_part = punct_match.group(2)
+            for w in clean_part.split():
+                merged.append((w, is_hi))
+        if any(flag for _, flag in merged):
+            return merged
 
     plain_words = re.sub(r'\*+', '', source).split()
     if not plain_words:

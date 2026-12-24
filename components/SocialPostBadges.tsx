@@ -83,7 +83,7 @@ export function SocialPostBadges({
     }
 
     return (
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex items-center flex-wrap gap-1.5">
         {entries.map((entry) => {
           const style = PLATFORM_STYLES[entry.platform].badge;
           if (entry.url) {
@@ -93,12 +93,11 @@ export function SocialPostBadges({
                 href={entry.url}
                 target="_blank"
                 rel="noopener noreferrer"
+                aria-label={`Abrir post no ${entry.name}`}
                 title={`Abrir post no ${entry.name}: ${entry.url}`}
-                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border transition-colors whitespace-nowrap ${style}`}
+                className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-colors shrink-0 ${style}`}
               >
-                <SocialPlatformIcon platform={entry.platform} className="w-3 h-3 shrink-0" />
-                <span>{entry.shortName}</span>
-                <ArrowUpRight className="w-3 h-3 opacity-70 shrink-0" />
+                <SocialPlatformIcon platform={entry.platform} className="w-3.5 h-3.5" />
               </a>
             );
           }
@@ -106,12 +105,12 @@ export function SocialPostBadges({
           return (
             <span
               key={entry.platform}
+              aria-label={`${entry.name} (Inbox)`}
               title={`Enviado para a Inbox/Rascunho do ${entry.name} (edite a matéria para colar o link público)`}
-              className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border bg-amber-50 text-amber-800 border-amber-200 whitespace-nowrap"
+              className="relative inline-flex items-center justify-center w-7 h-7 rounded-lg border border-dashed bg-amber-50 text-amber-800 border-amber-300 shrink-0"
             >
-              <SocialPlatformIcon platform={entry.platform} className="w-3 h-3 shrink-0" />
-              <span>{entry.shortName}</span>
-              <Clock className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+              <SocialPlatformIcon platform={entry.platform} className="w-3.5 h-3.5" />
+              <Clock className="w-2.5 h-2.5 text-amber-600 bg-white rounded-full absolute -top-1 -right-1" />
             </span>
           );
         })}

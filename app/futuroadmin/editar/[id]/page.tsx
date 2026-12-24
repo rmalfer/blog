@@ -3,10 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
-import { Article } from '@/lib/types';
+import { Article, SocialPostsMap } from '@/lib/types';
 import { calculateReadingTime } from '@/lib/utils';
-import { PORTAL_CATEGORIES, extractYouTubeId } from '@/lib/article-meta';
+import { PORTAL_CATEGORIES, extractYouTubeId, sanitizeSocialPosts } from '@/lib/article-meta';
 import { YouTubeEmbed } from '@/components/YouTubeEmbed';
+import { SocialPostsEditor } from '@/components/SocialPostsEditor';
 import { ArrowLeft, Save, ExternalLink, Play } from 'lucide-react';
 
 const CATEGORIES = PORTAL_CATEGORIES;
@@ -24,6 +25,7 @@ export default function EditarArtigoPage() {
   const [categorySlug, setCategorySlug] = useState('inteligencia-artificial');
   const [additionalCategories, setAdditionalCategories] = useState<string[]>([]);
   const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [socialPosts, setSocialPosts] = useState<SocialPostsMap>({});
   const [imageUrl, setImageUrl] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
@@ -58,6 +60,7 @@ export default function EditarArtigoPage() {
         setCategorySlug(art.category_slug);
         setAdditionalCategories(art.additional_categories || []);
         setYoutubeUrl(art.youtube_url || '');
+        setSocialPosts(art.social_posts || {});
         setImageUrl(art.image_url || '');
         setSourceUrl(art.source_url || '');
         setIsFeatured(art.is_featured);
@@ -97,6 +100,7 @@ export default function EditarArtigoPage() {
         category_slug: categorySlug,
         additional_categories: additionalCategories.filter((s) => s !== categorySlug),
         youtube_url: youtubeUrl.trim() || null,
+        social_posts: sanitizeSocialPosts(socialPosts),
         image_url: imageUrl || null,
         source_url: sourceUrl || null,
         status,
@@ -272,6 +276,8 @@ export default function EditarArtigoPage() {
             </div>
           )}
         </div>
+
+        <SocialPostsEditor value={socialPosts} onChange={setSocialPosts} />
 
         <div className="space-y-2">
           <label className="text-xs font-black uppercase tracking-wider text-neutral-700">

@@ -2,9 +2,15 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { Article } from '@/lib/types';
+import { Article, SocialPlatform } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
-import { articleHasCategory, getArticleCategories } from '@/lib/article-meta';
+import {
+  articleHasCategory,
+  articleHasSocialPlatform,
+  getArticleCategories,
+  SOCIAL_PLATFORMS,
+} from '@/lib/article-meta';
+import { SocialPostBadges } from '@/components/SocialPostBadges';
 import {
   Shield,
   Plus,
@@ -27,6 +33,7 @@ import {
   Lock,
   Mail,
   Play,
+  Share2,
 } from 'lucide-react';
 
 const PAGE_SIZE = 50;
@@ -48,6 +55,7 @@ export default function AdminPage() {
   const [filterCat, setFilterCat] = useState('all');
   const [filterStatus, setFilterStatus] = useState<'all' | 'published' | 'inactive'>('all');
   const [filterOrigin, setFilterOrigin] = useState<'all' | 'original' | 'aggregated'>('all');
+  const [filterSocial, setFilterSocial] = useState<'all' | 'any' | 'none' | SocialPlatform>('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -313,9 +321,11 @@ export default function AdminPage() {
       const matchOrigin =
         filterOrigin === 'all' ||
         (filterOrigin === 'original' ? !a.source_url : Boolean(a.source_url));
-      return matchSearch && matchCat && matchStatus && matchOrigin;
+      const matchSocial =
+        filterSocial === 'all' || articleHasSocialPlatform(a, filterSocial);
+      return matchSearch && matchCat && matchStatus && matchOrigin && matchSocial;
     });
-  }, [articles, search, filterCat, filterStatus, filterOrigin]);
+  }, [articles, search, filterCat, filterStatus, filterOrigin, filterSocial]);
 
   const totalPages = Math.max(1, Math.ceil(filteredArticles.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -420,6 +430,7 @@ export default function AdminPage() {
   const totalPublished = articles.filter((a) => a.status === 'published').length;
   const totalInactive = articles.length - totalPublished;
   const totalOriginals = articles.filter((a) => !a.source_url).length;
+  const totalSocial = articles.filter((a) => articleHasSocialPlatform(a, 'any')).length;
   const totalFeatured = articles.filter((a) => a.is_featured).length;
 
   return (
@@ -477,7 +488,7 @@ export default function AdminPage() {
       )}
 
       {/* Estatísticas Rápidas */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
         <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
@@ -518,7 +529,17 @@ export default function AdminPage() {
           <div className="text-2xl font-black text-black mt-1.5">{totalOriginals}</div>
         </div>
 
-        <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-4 col-span-2 lg:col-span-1">
+        <div className="bg-pink-50/60 border border-pink-200 rounded-xl p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-pink-700">
+              Nas Redes Sociais
+            </span>
+            <Share2 className="w-4 h-4 text-pink-600" />
+          </div>
+          <div className="text-2xl font-black text-pink-700 mt-1.5">{totalSocial}</div>
+        </div>
+
+        <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
               Destaques
@@ -598,6 +619,24 @@ export default function AdminPage() {
             <option value="all">Todas as origens</option>
             <option value="original">Autorais / Perenes ({totalOriginals})</option>
             <option value="aggregated">Notícias com fonte ({articles.length - totalOriginals})</option>
+          </select>
+
+          <select
+            value={filterSocial}
+            onChange={(e) => {
+              setFilterSocial(e.target.value as any);
+              setCurrentPage(1);
+            }}
+            className="px-3 py-2 text-xs font-bold bg-white border border-neutral-300 rounded-lg focus:outline-none focus:border-emerald-500"
+          >
+            <option value="all">Redes Sociais: Todas</option>
+            <option value="any">Publicadas nas Redes ({totalSocial})</option>
+            <option value="none">Ainda não postadas ({articles.length - totalSocial})</option>
+            {SOCIAL_PLATFORMS.map((p) => (
+              <option key={p.id} value={p.id}>
+                Somente {p.name}
+              </option>
+            ))}
           </select>
 
           <select
@@ -692,6 +731,7 @@ export default function AdminPage() {
                 </th>
                 <th className="px-4 py-3.5">Matéria ({filteredArticles.length})</th>
                 <th className="px-3 py-3.5">Categoria</th>
+                <th className="px-3 py-3.5">Redes Sociais</th>
                 <th className="px-3 py-3.5">Visibilidade no Portal</th>
                 <th className="px-3 py-3.5">Destaque</th>
                 <th className="px-3 py-3.5">Data</th>
@@ -701,7 +741,7 @@ export default function AdminPage() {
             <tbody className="divide-y divide-neutral-200">
               {paginatedArticles.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-neutral-400">
+                  <td colSpan={8} className="px-6 py-12 text-center text-neutral-400">
                     {loading
                       ? 'Carregando notícias do Supabase...'
                       : 'Nenhuma matéria encontrada para os filtros selecionados.'}
@@ -778,6 +818,9 @@ export default function AdminPage() {
                             </span>
                           ))}
                         </div>
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <SocialPostBadges article={article} variant="admin" />
                       </td>
                       <td className="px-3 py-3.5 whitespace-nowrap">
                         <button

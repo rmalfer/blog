@@ -1,4 +1,142 @@
-import { Article } from './types';
+import { Article, SocialPlatform, SocialPostEntry, SocialPostsMap } from './types';
+
+export interface SocialPlatformOption {
+  id: SocialPlatform;
+  name: string;
+  shortName: string;
+  placeholder: string;
+}
+
+export const SOCIAL_PLATFORMS: SocialPlatformOption[] = [
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    shortName: 'Instagram',
+    placeholder: 'https://www.instagram.com/reel/...',
+  },
+  {
+    id: 'tiktok',
+    name: 'TikTok',
+    shortName: 'TikTok',
+    placeholder: 'https://www.tiktok.com/@umfuturoproximonews/video/...',
+  },
+  {
+    id: 'youtube',
+    name: 'YouTube',
+    shortName: 'YouTube',
+    placeholder: 'https://www.youtube.com/shorts/... ou https://youtu.be/...',
+  },
+  {
+    id: 'x',
+    name: 'X (Twitter)',
+    shortName: 'X',
+    placeholder: 'https://x.com/rmalfer/status/...',
+  },
+  {
+    id: 'linkedin',
+    name: 'LinkedIn',
+    shortName: 'LinkedIn',
+    placeholder: 'https://www.linkedin.com/posts/...',
+  },
+];
+
+const VALID_SOCIAL_PLATFORMS = new Set<SocialPlatform>([
+  'instagram',
+  'tiktok',
+  'youtube',
+  'x',
+  'linkedin',
+]);
+
+export function isValidHttpUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeSocialPosts(input: unknown): SocialPostsMap {
+  if (!input || typeof input !== 'object') return {};
+  const result: SocialPostsMap = {};
+  for (const [rawKey, rawVal] of Object.entries(input as Record<string, unknown>)) {
+    const key = rawKey.toLowerCase().trim() as SocialPlatform;
+    if (!VALID_SOCIAL_PLATFORMS.has(key) || !rawVal || typeof rawVal !== 'object') continue;
+    const entry = rawVal as Record<string, unknown>;
+    const rawUrl = typeof entry.url === 'string' ? entry.url.trim() : '';
+    const url = isValidHttpUrl(rawUrl) ? rawUrl : null;
+    const rawStatus = typeof entry.status === 'string' ? entry.status.toLowerCase().trim() : '';
+    const status: 'published' | 'inbox' =
+      rawStatus === 'inbox' && !url ? 'inbox' : 'published';
+    const publishedAt =
+      typeof entry.published_at === 'string' && entry.published_at.trim()
+        ? entry.published_at.trim()
+        : null;
+
+    // Só persiste se houver URL válida ou status 'inbox' explícito
+    if (!url && status !== 'inbox') continue;
+
+    const cleanEntry: SocialPostEntry = { status };
+    if (url) cleanEntry.url = url;
+    if (publishedAt) cleanEntry.published_at = publishedAt;
+    result[key] = cleanEntry;
+  }
+  return result;
+}
+
+export function getPublishedSocialLinks(
+  article: Pick<Article, 'social_posts'>
+): Array<{ platform: SocialPlatform; name: string; shortName: string; url: string; publishedAt?: string | null }> {
+  const map = sanitizeSocialPosts(article.social_posts);
+  return SOCIAL_PLATFORMS.filter((p) => {
+    const entry = map[p.id];
+    return entry && entry.status !== 'inbox' && isValidHttpUrl(entry.url);
+  }).map((p) => ({
+    platform: p.id,
+    name: p.name,
+    shortName: p.shortName,
+    url: map[p.id]!.url!,
+    publishedAt: map[p.id]?.published_at || null,
+  }));
+}
+
+export function getAllSocialEntries(
+  article: Pick<Article, 'social_posts'>
+): Array<{
+  platform: SocialPlatform;
+  name: string;
+  shortName: string;
+  url: string | null;
+  status: 'published' | 'inbox';
+  publishedAt?: string | null;
+}> {
+  const map = sanitizeSocialPosts(article.social_posts);
+  return SOCIAL_PLATFORMS.filter((p) => Boolean(map[p.id])).map((p) => {
+    const entry = map[p.id]!;
+    return {
+      platform: p.id,
+      name: p.name,
+      shortName: p.shortName,
+      url: entry.url || null,
+      status: entry.status || (entry.url ? 'published' : 'inbox'),
+      publishedAt: entry.published_at || null,
+    };
+  });
+}
+
+export function articleHasSocialPlatform(
+  article: Pick<Article, 'social_posts'>,
+  platform: SocialPlatform | 'any' | 'none'
+): boolean {
+  const entries = getAllSocialEntries(article);
+  if (platform === 'any') return entries.length > 0;
+  if (platform === 'none') return entries.length === 0;
+  return entries.some((e) => e.platform === platform);
+}
 
 export interface CategoryOption {
   name: string;
@@ -109,17 +247,19 @@ export function getYouTubeThumbnailUrl(url: string | null | undefined): string |
 
 const UFP_CAT_REGEX = /<!--\s*ufp-cat:([a-z0-9-]+)\s*-->\s*/gi;
 const UFP_YOUTUBE_REGEX = /<!--\s*ufp-youtube:([^\s]+?)\s*-->\s*/gi;
+const UFP_SOCIAL_REGEX = /<!--\s*ufp-social:(\{[\s\S]*?\})\s*-->\s*/gi;
 
 export interface ParsedArticleMeta {
   cleanContent: string;
   additionalCategories: string[];
   allCategories: string[];
   youtubeUrl: string | null;
+  socialPosts: SocialPostsMap;
 }
 
 /**
- * Extrai categorias adicionais e URL de vídeo do YouTube armazenadas
- * como comentários de metadados HTML invisíveis no conteúdo do artigo.
+ * Extrai categorias adicionais, URL de vídeo do YouTube e marcações de redes sociais
+ * armazenadas como comentários de metadados HTML invisíveis no conteúdo do artigo.
  */
 export function parseArticleMeta(
   rawContent: string,
@@ -128,6 +268,7 @@ export function parseArticleMeta(
   const content = rawContent || '';
   const extraCats: string[] = [];
   let youtubeUrl: string | null = null;
+  let socialPosts: SocialPostsMap = {};
 
   let match: RegExpExecArray | null;
   UFP_CAT_REGEX.lastIndex = 0;
@@ -146,9 +287,20 @@ export function parseArticleMeta(
     }
   }
 
+  UFP_SOCIAL_REGEX.lastIndex = 0;
+  while ((match = UFP_SOCIAL_REGEX.exec(content)) !== null) {
+    try {
+      const parsedJson = JSON.parse(match[1]);
+      socialPosts = { ...socialPosts, ...sanitizeSocialPosts(parsedJson) };
+    } catch {
+      // Ignora JSON malformado
+    }
+  }
+
   const cleanContent = content
     .replace(UFP_CAT_REGEX, '')
     .replace(UFP_YOUTUBE_REGEX, '')
+    .replace(UFP_SOCIAL_REGEX, '')
     .trimStart();
 
   const allCategories: string[] = [];
@@ -166,11 +318,12 @@ export function parseArticleMeta(
     additionalCategories: extraCats,
     allCategories,
     youtubeUrl,
+    socialPosts,
   };
 }
 
 /**
- * Serializa categorias adicionais e URL do YouTube como comentários HTML no topo do conteúdo.
+ * Serializa categorias adicionais, URL do YouTube e links de redes sociais como comentários HTML no topo do conteúdo.
  * Formato compatível com consultas PostgREST: `content.ilike.%ufp-cat:SLUG %`.
  */
 export function embedArticleMeta(
@@ -179,6 +332,7 @@ export function embedArticleMeta(
     primaryCategorySlug: string;
     additionalCategories?: string[];
     youtubeUrl?: string | null;
+    socialPosts?: SocialPostsMap | null;
   }
 ): string {
   const { cleanContent } = parseArticleMeta(rawContent, options.primaryCategorySlug);
@@ -201,6 +355,12 @@ export function embedArticleMeta(
     metaLines.push(`<!-- ufp-youtube:${yt} -->`);
   }
 
+  const cleanSocial = sanitizeSocialPosts(options.socialPosts);
+  if (Object.keys(cleanSocial).length > 0) {
+    const serialized = JSON.stringify(cleanSocial).replace(/-->/g, '--\\u003e');
+    metaLines.push(`<!-- ufp-social:${serialized} -->`);
+  }
+
   if (metaLines.length === 0) {
     return cleanContent;
   }
@@ -210,7 +370,7 @@ export function embedArticleMeta(
 
 /**
  * Hidrata um registro bruto de Article vindo do Supabase,
- * populando `categories`, `additional_categories`, `youtube_url` e limpando o `content`.
+ * populando `categories`, `additional_categories`, `youtube_url`, `social_posts` e limpando o `content`.
  */
 export function hydrateArticle(article: Article): Article {
   const parsed = parseArticleMeta(article.content || '', article.category_slug);
@@ -228,6 +388,10 @@ export function hydrateArticle(article: Article): Article {
   );
 
   const youtubeUrl = article.youtube_url || parsed.youtubeUrl || null;
+  const socialPosts: SocialPostsMap = {
+    ...sanitizeSocialPosts(article.social_posts),
+    ...parsed.socialPosts,
+  };
 
   return {
     ...article,
@@ -235,6 +399,7 @@ export function hydrateArticle(article: Article): Article {
     additional_categories: additionalCategories,
     categories,
     youtube_url: youtubeUrl,
+    social_posts: socialPosts,
   };
 }
 

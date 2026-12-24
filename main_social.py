@@ -43,6 +43,7 @@ from src.social.pipeline_social import (
     build_social_assets_for_article,
     fetch_supabase_articles,
     run_social_pipeline,
+    sync_social_history_to_supabase,
 )
 from src.social.script_generator import SocialScriptGenerator
 from src.social.tiktok_publisher import TikTokPublisher
@@ -357,6 +358,18 @@ def cmd_test_voice(args):
     return 0
 
 
+def cmd_sync_site(args):
+    settings = load_settings(args.config)
+    setup_logging(settings)
+    print("\n🌐 SINCRONIZANDO LINKS DAS REDES SOCIAIS (social_history.json -> SUPABASE)...\n")
+    res = sync_social_history_to_supabase(settings)
+    for item in res['details']:
+        icon = '✅' if item['ok'] else '❌'
+        print(f"   {icon} {item['slug']} -> {', '.join(item['platforms'])}")
+    print(f"\nResumo: {res['synced']} sincronizados | {res['skipped']} ignorados | {res['failed']} erros.\n")
+    return 0 if res['failed'] == 0 else 1
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='Automação de Vídeos Curtos & Posts para @umfuturoproximonews (Instagram e TikTok)'
@@ -444,6 +457,11 @@ def main():
     p_auth.add_argument('--redirect-uri', default='')
     p_auth.add_argument('--code', default=None)
     p_auth.set_defaults(func=cmd_auth)
+
+    # sync-site
+    p_sync = sub.add_parser('sync-site', help='Sincroniza social_history.json com os artigos do site no Supabase')
+    p_sync.add_argument('--config', default=None)
+    p_sync.set_defaults(func=cmd_sync_site)
 
     args = parser.parse_args()
     if not args.command:

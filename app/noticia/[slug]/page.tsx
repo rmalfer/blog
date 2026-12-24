@@ -19,6 +19,7 @@ import {
   stripHtml,
 } from '@/lib/seo';
 import { ShareButtons } from '@/components/ShareButtons';
+import { SocialPostBadges } from '@/components/SocialPostBadges';
 import { AdSenseSlot } from '@/components/AdSenseSlot';
 import { Sidebar } from '@/components/Sidebar';
 import { ArticleCard } from '@/components/ArticleCard';
@@ -334,6 +335,9 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
             {/* Social Share */}
             <ShareButtons title={article.title} />
+
+            {/* Também publicada nas Redes Sociais */}
+            <SocialPostBadges article={article} variant="article" />
           </div>
 
           {/* Featured Image (exibida quando não há vídeo ou quando a capa é distinta do thumbnail do vídeo) */}

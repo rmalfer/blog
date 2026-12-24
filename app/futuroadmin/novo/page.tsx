@@ -3,9 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { SocialPostsMap } from '@/lib/types';
 import { generateSlug, calculateReadingTime } from '@/lib/utils';
-import { PORTAL_CATEGORIES, extractYouTubeId } from '@/lib/article-meta';
+import { PORTAL_CATEGORIES, extractYouTubeId, sanitizeSocialPosts } from '@/lib/article-meta';
 import { YouTubeEmbed } from '@/components/YouTubeEmbed';
+import { SocialPostsEditor } from '@/components/SocialPostsEditor';
 import { ArrowLeft, Save, Play } from 'lucide-react';
 
 const CATEGORIES = PORTAL_CATEGORIES;
@@ -29,6 +31,7 @@ export default function NovoArtigoPage() {
   const [categorySlug, setCategorySlug] = useState('inteligencia-artificial');
   const [additionalCategories, setAdditionalCategories] = useState<string[]>([]);
   const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [socialPosts, setSocialPosts] = useState<SocialPostsMap>({});
   const [imageUrl, setImageUrl] = useState('/images/covers/inteligencia-artificial-1.webp');
   const [sourceUrl, setSourceUrl] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
@@ -77,6 +80,7 @@ export default function NovoArtigoPage() {
         category_slug: categorySlug,
         additional_categories: additionalCategories.filter((s) => s !== categorySlug),
         youtube_url: youtubeUrl.trim() || null,
+        social_posts: sanitizeSocialPosts(socialPosts),
         image_url: imageUrl || null,
         source_url: sourceUrl || null,
         author_name: 'Riccardo Malfer',
@@ -238,6 +242,8 @@ export default function NovoArtigoPage() {
             </div>
           )}
         </div>
+
+        <SocialPostsEditor value={socialPosts} onChange={setSocialPosts} />
 
         <div className="space-y-2">
           <label className="text-xs font-black uppercase tracking-wider text-neutral-700">

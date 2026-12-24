@@ -3,6 +3,7 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 import { getPublishedArticles } from '@/lib/supabase';
 import { SITE_URL, formatDate } from '@/lib/utils';
+import { SocialPostBadges } from '@/components/SocialPostBadges';
 import { ArrowUpRight, Globe, Sparkles } from 'lucide-react';
 
 export const revalidate = 60;
@@ -79,43 +80,49 @@ export default async function SocialLinksBioPage() {
         </div>
 
         {articles.map((article) => (
-          <Link
+          <div
             key={article.id}
-            href={`/noticia/${article.slug}`}
-            className="group flex items-center gap-3.5 bg-white hover:bg-neutral-50 border border-neutral-200 hover:border-emerald-500 rounded-xl p-3 transition-all shadow-sm"
+            className="group bg-white hover:bg-neutral-50 border border-neutral-200 hover:border-emerald-500 rounded-xl p-3 transition-all shadow-sm space-y-2.5"
           >
-            {article.image_url ? (
-              <img
-                src={article.image_url}
-                alt={article.title}
-                className="w-20 h-20 sm:w-24 sm:h-20 object-cover rounded-lg shrink-0 bg-neutral-100"
-                loading="lazy"
-              />
-            ) : (
-              <div className="w-20 h-20 sm:w-24 sm:h-20 rounded-lg shrink-0 bg-neutral-950 text-emerald-400 font-black flex items-center justify-center text-xl">
-                U
-              </div>
-            )}
+            <Link
+              href={`/noticia/${article.slug}`}
+              className="flex items-center gap-3.5"
+            >
+              {article.image_url ? (
+                <img
+                  src={article.image_url}
+                  alt={article.title}
+                  className="w-20 h-20 sm:w-24 sm:h-20 object-cover rounded-lg shrink-0 bg-neutral-100"
+                  loading="lazy"
+                />
+              ) : (
+                <div className="w-20 h-20 sm:w-24 sm:h-20 rounded-lg shrink-0 bg-neutral-950 text-emerald-400 font-black flex items-center justify-center text-xl">
+                  U
+                </div>
+              )}
 
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">
-                <span>{article.category_name}</span>
-                {article.published_at && (
-                  <>
-                    <span className="text-neutral-300">•</span>
-                    <span className="text-neutral-400 font-semibold">
-                      {formatDate(article.published_at)}
-                    </span>
-                  </>
-                )}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">
+                  <span>{article.category_name}</span>
+                  {article.published_at && (
+                    <>
+                      <span className="text-neutral-300">•</span>
+                      <span className="text-neutral-400 font-semibold">
+                        {formatDate(article.published_at)}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <h3 className="text-sm sm:text-base font-extrabold text-neutral-900 group-hover:text-emerald-700 leading-snug line-clamp-2">
+                  {article.title}
+                </h3>
               </div>
-              <h3 className="text-sm sm:text-base font-extrabold text-neutral-900 group-hover:text-emerald-700 leading-snug line-clamp-2">
-                {article.title}
-              </h3>
-            </div>
 
-            <ArrowUpRight className="w-5 h-5 text-neutral-400 group-hover:text-emerald-500 shrink-0" />
-          </Link>
+              <ArrowUpRight className="w-5 h-5 text-neutral-400 group-hover:text-emerald-500 shrink-0" />
+            </Link>
+
+            <SocialPostBadges article={article} variant="compact" />
+          </div>
         ))}
       </div>
     </div>

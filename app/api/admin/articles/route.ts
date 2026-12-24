@@ -11,6 +11,7 @@ function revalidatePortalRoutes(slugs: string[] = [], categories: string[] = [])
     revalidatePath('/');
     revalidatePath('/sitemap.xml');
     revalidatePath('/especial');
+    revalidatePath('/links');
     for (const cat of new Set(categories.filter(Boolean))) {
       revalidatePath(`/categoria/${cat}`);
     }
@@ -68,14 +69,20 @@ export async function POST(request: Request) {
 
   try {
     const payload = await request.json();
-    const { additional_categories, categories: _ignoredCategories, youtube_url, ...dbPayload } =
-      payload;
+    const {
+      additional_categories,
+      categories: _ignoredCategories,
+      youtube_url,
+      social_posts,
+      ...dbPayload
+    } = payload;
 
     if (typeof dbPayload.content === 'string') {
       dbPayload.content = embedArticleMeta(dbPayload.content, {
         primaryCategorySlug: dbPayload.category_slug || 'inteligencia-artificial',
         additionalCategories: Array.isArray(additional_categories) ? additional_categories : [],
         youtubeUrl: typeof youtube_url === 'string' ? youtube_url : null,
+        socialPosts: social_posts && typeof social_posts === 'object' ? social_posts : null,
       });
     }
 
@@ -165,13 +172,15 @@ export async function PATCH(request: Request) {
       additional_categories,
       categories: _ignoredCategories,
       youtube_url,
+      social_posts,
       ...dbUpdates
     } = updates;
 
     const hasMetaChange =
       typeof dbUpdates.content === 'string' ||
       additional_categories !== undefined ||
-      youtube_url !== undefined;
+      youtube_url !== undefined ||
+      social_posts !== undefined;
 
     if (hasMetaChange) {
       const baseContent =
@@ -192,11 +201,18 @@ export async function PATCH(request: Request) {
             ? youtube_url
             : null
           : oldMeta?.youtubeUrl || null;
+      const nextSocialPosts =
+        social_posts !== undefined
+          ? social_posts && typeof social_posts === 'object'
+            ? social_posts
+            : {}
+          : oldMeta?.socialPosts || {};
 
       dbUpdates.content = embedArticleMeta(baseContent, {
         primaryCategorySlug: primaryCat,
         additionalCategories: nextExtras,
         youtubeUrl: nextYoutube,
+        socialPosts: nextSocialPosts,
       });
     }
 

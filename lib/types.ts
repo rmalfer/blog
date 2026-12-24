@@ -1,3 +1,13 @@
+export type SocialPlatform = 'instagram' | 'tiktok' | 'youtube' | 'x' | 'linkedin';
+
+export interface SocialPostEntry {
+  url?: string | null;
+  status?: 'published' | 'inbox';
+  published_at?: string | null;
+}
+
+export type SocialPostsMap = Partial<Record<SocialPlatform, SocialPostEntry>>;
+
 export interface Article {
   id: string;
   title: string;
@@ -10,6 +20,7 @@ export interface Article {
   additional_categories?: string[];
   categories?: string[];
   youtube_url?: string | null;
+  social_posts?: SocialPostsMap;
   image_url: string | null;
   source_url: string | null;
   author_name: string;

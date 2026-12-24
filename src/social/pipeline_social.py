@@ -13,10 +13,11 @@ Fluxo completo:
 6. Registra links/IDs publicados nas colunas G..J da planilha Google Sheets e em data/social/social_history.json.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import logging
 from pathlib import Path
+import re
 from typing import Any, Dict, List, Optional
 import requests
 
@@ -210,6 +211,176 @@ def fetch_supabase_articles(
     r = requests.get(f"{url}/rest/v1/articles?{'&'.join(params)}", headers=headers, timeout=15)
     r.raise_for_status()
     return r.json()
+
+
+UFP_SOCIAL_COMMENT_RE = re.compile(r'<!--\s*ufp-social:(\{[\s\S]*?\})\s*-->\s*', re.IGNORECASE)
+
+
+def _is_valid_http_url(url: Optional[str]) -> bool:
+    if not url or not isinstance(url, str):
+        return False
+    u = url.strip().lower()
+    return u.startswith('http://') or u.startswith('https://')
+
+
+def merge_social_posts_into_content(raw_content: str, social_updates: Dict[str, Dict[str, Any]]) -> str:
+    """
+    Mescla metadados de publicação nas redes sociais no comentário HTML invisível
+    <!-- ufp-social:{...} --> usado pelo portal Next.js (lib/article-meta.ts).
+    Preserva outros comentários (ufp-cat, ufp-youtube) e outras redes já salvas.
+    """
+    content = raw_content or ''
+    existing: Dict[str, Dict[str, Any]] = {}
+    for m in UFP_SOCIAL_COMMENT_RE.finditer(content):
+        try:
+            parsed = json.loads(m.group(1))
+            if isinstance(parsed, dict):
+                existing.update(parsed)
+        except Exception:
+            pass
+
+    for platform, entry in (social_updates or {}).items():
+        if not entry or not isinstance(entry, dict):
+            continue
+        p_key = str(platform).strip().lower()
+        if p_key not in ('instagram', 'tiktok', 'youtube', 'x', 'linkedin'):
+            continue
+
+        raw_url = (entry.get('url') or '').strip() if isinstance(entry.get('url'), str) else ''
+        raw_status = (entry.get('status') or '').strip().lower()
+        published_at = entry.get('published_at') or datetime.now(timezone.utc).isoformat()
+
+        if _is_valid_http_url(raw_url):
+            existing[p_key] = {
+                'url': raw_url,
+                'status': 'published',
+                'published_at': published_at,
+            }
+        elif raw_status == 'inbox':
+            # Não sobrescreve um link público já cadastrado com status inbox
+            prev = existing.get(p_key) or {}
+            if not _is_valid_http_url(prev.get('url')):
+                existing[p_key] = {
+                    'status': 'inbox',
+                    'published_at': published_at,
+                }
+
+    cleaned = UFP_SOCIAL_COMMENT_RE.sub('', content).lstrip('\n')
+    if not existing:
+        return cleaned
+
+    serialized = json.dumps(existing, ensure_ascii=False, separators=(',', ':')).replace('-->', '--\\u003e')
+    return f"<!-- ufp-social:{serialized} -->\n{cleaned}"
+
+
+def sync_article_social_posts_to_supabase(
+    settings: Dict[str, Any],
+    slug: str,
+    social_updates: Dict[str, Dict[str, Any]],
+) -> bool:
+    """Atualiza o artigo no Supabase com as marcações e links das redes sociais."""
+    if not slug or not social_updates:
+        return False
+
+    sup = settings.get('supabase', {})
+    key = sup.get('service_role_key') or sup.get('publishable_key')
+    url = (sup.get('url') or '').rstrip('/')
+    if not url or not key:
+        logger.warning("Supabase não configurado para sincronizar links sociais de '%s'.", slug)
+        return False
+
+    headers = {
+        'apikey': key,
+        'Authorization': f'Bearer {key}',
+        'Content-Type': 'application/json',
+        'Prefer': 'return=minimal',
+    }
+
+    try:
+        res = requests.get(
+            f"{url}/rest/v1/articles",
+            params={'select': 'id,slug,content', 'slug': f'eq.{slug}', 'limit': '1'},
+            headers={'apikey': key, 'Authorization': f'Bearer {key}'},
+            timeout=15,
+        )
+        res.raise_for_status()
+        rows = res.json()
+        if not rows:
+            logger.warning("Artigo '%s' não encontrado no Supabase para marcar redes sociais.", slug)
+            return False
+
+        row = rows[0]
+        old_content = row.get('content') or ''
+        new_content = merge_social_posts_into_content(old_content, social_updates)
+        if new_content == old_content:
+            return True
+
+        patch_res = requests.patch(
+            f"{url}/rest/v1/articles",
+            params={'id': f"eq.{row['id']}"},
+            headers=headers,
+            json={
+                'content': new_content,
+                'updated_at': datetime.now(timezone.utc).isoformat(),
+            },
+            timeout=15,
+        )
+        patch_res.raise_for_status()
+        logger.info("🌐 Site/Supabase atualizado com links sociais para '%s': %s", slug, list(social_updates.keys()))
+        return True
+    except Exception as e:
+        logger.warning("Falha ao sincronizar links sociais no Supabase para '%s': %s", slug, e)
+        return False
+
+
+def sync_social_history_to_supabase(settings: Dict[str, Any]) -> Dict[str, Any]:
+    """Sincroniza todo o histórico local (data/social/social_history.json) com o Supabase."""
+    history = load_social_history()
+    synced = 0
+    skipped = 0
+    failed = 0
+    details = []
+
+    for slug, entry in history.items():
+        if not isinstance(entry, dict):
+            continue
+        updates: Dict[str, Dict[str, Any]] = {}
+
+        ig_url = entry.get('instagram_url') or ''
+        if entry.get('instagram_status') == 'published' and _is_valid_http_url(ig_url):
+            updates['instagram'] = {
+                'url': ig_url,
+                'status': 'published',
+                'published_at': entry.get('instagram_published_at') or entry.get('last_generated_at'),
+            }
+
+        tt_status = entry.get('tiktok_status') or ''
+        tt_url = entry.get('tiktok_url') or ''
+        if _is_valid_http_url(tt_url):
+            updates['tiktok'] = {
+                'url': tt_url,
+                'status': 'published',
+                'published_at': entry.get('tiktok_published_at') or entry.get('last_generated_at'),
+            }
+        elif tt_status == 'inbox':
+            updates['tiktok'] = {
+                'status': 'inbox',
+                'published_at': entry.get('tiktok_published_at') or entry.get('last_generated_at'),
+            }
+
+        if not updates:
+            skipped += 1
+            continue
+
+        ok = sync_article_social_posts_to_supabase(settings, slug, updates)
+        if ok:
+            synced += 1
+            details.append({'slug': slug, 'platforms': list(updates.keys()), 'ok': True})
+        else:
+            failed += 1
+            details.append({'slug': slug, 'platforms': list(updates.keys()), 'ok': False})
+
+    return {'synced': synced, 'skipped': skipped, 'failed': failed, 'details': details}
 
 
 def build_social_assets_for_article(
@@ -580,13 +751,20 @@ def run_social_pipeline(
 
                             if ig_res:
                                 permalink = ig_res.get('permalink', '')
+                                ig_pub_at = datetime.now().isoformat()
                                 hist_entry['instagram_status'] = 'published'
                                 hist_entry['instagram_url'] = permalink
-                                hist_entry['instagram_published_at'] = datetime.now().isoformat()
+                                hist_entry['instagram_published_at'] = ig_pub_at
                                 if ig_pub.ig_user_id and not ig_tok.get('ig_user_id'):
                                     update_platform_tokens('instagram', {'ig_user_id': ig_pub.ig_user_id})
                                 if sheets_tracker and sr:
                                     sheets_tracker.update_social_status(sr, ig_status='Sim', ig_url=permalink)
+                                if _is_valid_http_url(permalink):
+                                    sync_article_social_posts_to_supabase(
+                                        settings,
+                                        s,
+                                        {'instagram': {'url': permalink, 'status': 'published', 'published_at': ig_pub_at}},
+                                    )
                                 item_report['instagram'] = permalink
                                 summary['published_instagram'] += 1
                         except Exception as ig_err:
@@ -607,14 +785,35 @@ def run_social_pipeline(
                             )
                             pub_id = tt_res.get('publish_id', '')
                             used_tt_mode = tt_res.get('mode', 'direct')
+                            tt_pub_at = datetime.now().isoformat()
+                            public_post_ids = tt_res.get('publicaly_available_post_id') or []
+                            social_handle_clean = settings.get('social', {}).get('handle', '@umfuturoproximonews').lstrip('@')
+                            tt_public_url = (
+                                f"https://www.tiktok.com/@{social_handle_clean}/video/{public_post_ids[0]}"
+                                if public_post_ids
+                                else ''
+                            )
                             sheet_tt_label = 'Inbox' if used_tt_mode == 'inbox' else 'Sim'
                             hist_entry['tiktok_status'] = 'inbox' if used_tt_mode == 'inbox' else 'published'
                             hist_entry['tiktok_publish_id'] = pub_id
+                            if tt_public_url:
+                                hist_entry['tiktok_url'] = tt_public_url
                             hist_entry['tiktok_privacy'] = tt_res.get('privacy_level', '')
-                            hist_entry['tiktok_published_at'] = datetime.now().isoformat()
+                            hist_entry['tiktok_published_at'] = tt_pub_at
                             if sheets_tracker and sr:
-                                sheets_tracker.update_social_status(sr, tt_status=sheet_tt_label, tt_url=pub_id)
-                            item_report['tiktok'] = f"{used_tt_mode}:{pub_id}"
+                                sheets_tracker.update_social_status(sr, tt_status=sheet_tt_label, tt_url=tt_public_url or pub_id)
+                            sync_article_social_posts_to_supabase(
+                                settings,
+                                s,
+                                {
+                                    'tiktok': {
+                                        'url': tt_public_url or None,
+                                        'status': 'published' if tt_public_url else 'inbox',
+                                        'published_at': tt_pub_at,
+                                    }
+                                },
+                            )
+                            item_report['tiktok'] = tt_public_url or f"{used_tt_mode}:{pub_id}"
                             item_report['tiktok_mode'] = used_tt_mode
                             item_report['tiktok_caption'] = manifest['script']['tiktok_caption']
                             summary['published_tiktok'] += 1

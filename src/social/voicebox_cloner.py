@@ -1,0 +1,311 @@
+"""
+Cliente de Voz Clonada Local (Voicebox / Qwen3-TTS) + Alinhamento de Legendas (faster-whisper).
+
+Características:
+- 100% local e custo zero de tokens.
+- Não exige abrir o editor nem o frontend do Voicebox:
+  * Se o backend FastAPI do Voicebox (127.0.0.1:17493) já estiver aberto, aproveita o modelo quente em memória.
+  * Se estiver fechado (caso padrão diário), dispara o worker headless 'voicebox_worker.py' no venv do Voicebox
+    lendo o perfil salvo (ex.: 'Minha Voz') e o cache de voz em disco.
+- Aplica polimento acústico leve via FFmpeg (highpass 80Hz + loudnorm + ajuste opcional de velocidade)
+  e gera legendas .srt sincronizadas palavra por palavra usando faster-whisper local (CUDA se disponível).
+"""
+
+import json
+import logging
+import os
+import re
+import sqlite3
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+import requests
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_VOICEBOX_DIR = Path(r'C:\Projetos\voice')
+WORKER_SCRIPT = Path(__file__).resolve().parent / 'voicebox_worker.py'
+
+
+def list_voicebox_profiles(voicebox_dir: Path = DEFAULT_VOICEBOX_DIR) -> List[Dict[str, Any]]:
+    """Lista perfis de voz clonada salvos no banco SQLite do Voicebox (somente leitura)."""
+    db_path = Path(voicebox_dir) / 'data' / 'voicebox.db'
+    if not db_path.exists():
+        return []
+    try:
+        con = sqlite3.connect(str(db_path))
+        con.row_factory = sqlite3.Row
+        rows = con.execute(
+            """
+            SELECT p.id, p.name, p.language, p.voice_type,
+                   (SELECT COUNT(*) FROM profile_samples s WHERE s.profile_id = p.id) AS sample_count
+            FROM profiles p
+            ORDER BY p.created_at ASC
+            """
+        ).fetchall()
+        con.close()
+        return [dict(r) for r in rows]
+    except Exception as e:
+        logger.warning("Não foi possível consultar perfis do Voicebox: %s", e)
+        return []
+
+
+def resolve_voicebox_venv_python(voicebox_dir: Path = DEFAULT_VOICEBOX_DIR) -> Optional[Path]:
+    for rel in (
+        Path('backend') / 'venv' / 'Scripts' / 'python.exe',
+        Path('venv') / 'Scripts' / 'python.exe',
+        Path('.venv') / 'Scripts' / 'python.exe',
+    ):
+        cand = Path(voicebox_dir) / rel
+        if cand.exists():
+            return cand
+    return None
+
+
+def _try_http_voicebox_generate(
+    base_url: str,
+    profile_id: str,
+    text: str,
+    output_wav: Path,
+    model_size: str = '1.7B',
+    language: str = 'pt',
+    timeout_sec: int = 300,
+) -> Optional[Dict[str, Any]]:
+    """Usa o servidor FastAPI do Voicebox se já estiver ativo na porta local (modelo quente)."""
+    base_url = base_url.rstrip('/')
+    try:
+        h = requests.get(f"{base_url}/health", timeout=1.5)
+        if h.status_code != 200:
+            return None
+    except Exception:
+        return None
+
+    logger.info("🎙️ Servidor Voicebox ativo em %s — aproveitando modelo carregado em memória...", base_url)
+    t0 = time.perf_counter()
+    res = requests.post(
+        f"{base_url}/generate",
+        json={
+            'profile_id': profile_id,
+            'text': text,
+            'language': language,
+            'engine': 'qwen',
+            'model_size': model_size,
+            'normalize': True,
+            'max_chunk_chars': 450,
+            'crossfade_ms': 50,
+        },
+        timeout=30,
+    )
+    res.raise_for_status()
+    gen = res.json()
+    gen_id = gen['id']
+
+    deadline = time.time() + timeout_sec
+    while time.time() < deadline:
+        st_res = requests.get(f"{base_url}/history/{gen_id}", timeout=10)
+        if st_res.ok:
+            item = st_res.json()
+            st = (item.get('status') or '').lower()
+            if st == 'completed':
+                aud = requests.get(f"{base_url}/audio/{gen_id}", timeout=30)
+                aud.raise_for_status()
+                output_wav.parent.mkdir(parents=True, exist_ok=True)
+                output_wav.write_bytes(aud.content)
+                return {
+                    'ok': True,
+                    'via': 'http_server',
+                    'generation_id': gen_id,
+                    'duration_seconds': item.get('duration', 0),
+                    'total_seconds': round(time.perf_counter() - t0, 2),
+                }
+            if st == 'failed':
+                raise RuntimeError(f"Voicebox HTTP retornou falha: {item.get('error')}")
+        time.sleep(1.5)
+    raise TimeoutError(f"Timeout aguardando geração Voicebox HTTP ({gen_id})")
+
+
+def synthesize_cloned_voice_wav(
+    text: str,
+    output_wav: Path,
+    voicebox_dir: Path = DEFAULT_VOICEBOX_DIR,
+    profile: str = 'Minha Voz',
+    model_size: str = '1.7B',
+    language: str = 'pt',
+    seed: Optional[int] = None,
+    server_url: str = 'http://127.0.0.1:17493',
+    timeout_sec: int = 420,
+) -> Dict[str, Any]:
+    """
+    Gera um arquivo WAV com a voz clonada salva no Voicebox (headless ou servidor quente).
+    """
+    voicebox_dir = Path(voicebox_dir)
+    output_wav = Path(output_wav).resolve()
+    clean_text = re.sub(r'\s+', ' ', (text or '').strip())
+    if not clean_text:
+        raise ValueError("Texto vazio para síntese de voz clonada.")
+
+    # Resolve ID do perfil se precisarmos chamar o servidor HTTP
+    profiles = list_voicebox_profiles(voicebox_dir)
+    matched = next(
+        (p for p in profiles if p['id'] == profile or p['name'].lower() == (profile or '').lower()),
+        profiles[0] if profiles else None,
+    )
+    if matched and server_url:
+        try:
+            http_res = _try_http_voicebox_generate(
+                base_url=server_url,
+                profile_id=matched['id'],
+                text=clean_text,
+                output_wav=output_wav,
+                model_size=model_size,
+                language=language,
+                timeout_sec=timeout_sec,
+            )
+            if http_res:
+                return http_res
+        except Exception as e:
+            logger.warning("Fallback para worker headless após erro no servidor HTTP Voicebox: %s", e)
+
+    venv_python = resolve_voicebox_venv_python(voicebox_dir)
+    if not venv_python:
+        raise FileNotFoundError(
+            f"Python venv do Voicebox não encontrado em {voicebox_dir}\\backend\\venv\\Scripts\\python.exe"
+        )
+
+    with tempfile.NamedTemporaryFile('w', suffix='.txt', encoding='utf-8', delete=False) as tf:
+        tf.write(clean_text)
+        text_file = Path(tf.name)
+
+    cmd = [
+        str(venv_python),
+        '-u',
+        str(WORKER_SCRIPT),
+        '--voicebox-dir', str(voicebox_dir),
+        '--profile', profile or 'Minha Voz',
+        '--text-file', str(text_file),
+        '--output', str(output_wav),
+        '--model-size', model_size,
+        '--language', language,
+    ]
+    if seed is not None:
+        cmd.extend(['--seed', str(seed)])
+
+    logger.info(
+        "🎙️ Sintetizando voz clonada '%s' via Voicebox Qwen3-TTS (%s, headless)...",
+        profile, model_size,
+    )
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=timeout_sec,
+        )
+    finally:
+        if text_file.exists():
+            try:
+                text_file.unlink()
+            except Exception:
+                pass
+
+    if proc.returncode != 0:
+        err_tail = (proc.stderr or proc.stdout or '')[-800:]
+        raise RuntimeError(f"Worker Voicebox falhou (code {proc.returncode}): {err_tail}")
+
+    parsed = None
+    for line in (proc.stdout or '').splitlines():
+        if line.startswith('VOICEBOX_RESULT_JSON:'):
+            parsed = json.loads(line.split('VOICEBOX_RESULT_JSON:', 1)[1])
+            break
+
+    if not output_wav.exists() or output_wav.stat().st_size < 2000:
+        raise RuntimeError(f"Worker Voicebox não produziu WAV válido em {output_wav}")
+
+    if parsed:
+        logger.info(
+            "✅ Voz clonada '%s' (%s | %s) gerada: %.1fs de áudio em %.1fs (cache=%s)",
+            parsed.get('profile_name'), parsed.get('model_size'), parsed.get('device'),
+            parsed.get('duration_seconds', 0), parsed.get('total_seconds', 0),
+            parsed.get('prompt_cached'),
+        )
+        return parsed
+    return {'ok': True, 'output_wav': str(output_wav)}
+
+
+def polish_voice_wav_to_mp3(
+    wav_path: Path,
+    mp3_dest: Path,
+    speed: float = 1.04,
+) -> Path:
+    """
+    Aplica acabamento de estúdio broadcast na narração clonada (remove grave sub-80Hz,
+    normaliza loudness para padrão mobile -16 LUFS e aplica leve ritmo para Reels/TikTok).
+    """
+    mp3_dest.parent.mkdir(parents=True, exist_ok=True)
+    filters = ['highpass=f=80', 'loudnorm=I=-16:TP=-1.5:LRA=11']
+    if speed and abs(speed - 1.0) >= 0.01:
+        safe_speed = max(0.85, min(1.25, float(speed)))
+        filters.append(f'atempo={safe_speed:.3f}')
+
+    cmd = [
+        'ffmpeg', '-y',
+        '-i', str(wav_path),
+        '-af', ','.join(filters),
+        '-ar', '44100',
+        '-ac', '1',
+        '-c:a', 'libmp3lame',
+        '-b:a', '192k',
+        str(mp3_dest),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    if res.returncode != 0:
+        raise RuntimeError(f"FFmpeg falhou no acabamento de voz: {res.stderr[-400:]}")
+    return mp3_dest
+
+
+def extract_word_timestamps_whisper(
+    audio_path: Path,
+    language: str = 'pt',
+    model_name: str = 'base',
+) -> List[Dict[str, Any]]:
+    """
+    Extrai timestamps palavra por palavra do áudio com a voz clonada usando faster-whisper local
+    (aproveitando CUDA/GPU quando disponível), garantindo legendas 100% sincronizadas com sua fala.
+    """
+    try:
+        from faster_whisper import WhisperModel
+        import torch
+
+        device = 'cuda' if torch.cuda.is_available() else 'cpu'
+        compute_type = 'float16' if device == 'cuda' else 'int8'
+        try:
+            model = WhisperModel(model_name, device=device, compute_type=compute_type)
+        except Exception:
+            model = WhisperModel(model_name, device='cpu', compute_type='int8')
+
+        segments, _ = model.transcribe(
+            str(audio_path),
+            language=language,
+            word_timestamps=True,
+            vad_filter=True,
+        )
+        words: List[Dict[str, Any]] = []
+        for seg in segments:
+            for w in (seg.words or []):
+                txt = (w.word or '').strip()
+                if txt:
+                    words.append({
+                        'start': float(w.start),
+                        'end': float(w.end),
+                        'text': txt,
+                    })
+        if words:
+            logger.info("📝 Legendas sincronizadas via faster-whisper (%s): %d palavras", device, len(words))
+        return words
+    except Exception as e:
+        logger.warning("faster-whisper indisponível para alinhamento fino (%s). Usando alinhamento proporcional.", e)
+        return []

@@ -31,6 +31,12 @@ ollama:
 
 social:
   handle: "@umfuturoproximonews"
+  tts_provider: "voicebox"
+  voicebox_dir: "C:/Projetos/voice"
+  voicebox_profile: "Minha Voz"
+  voicebox_model_size: "1.7B"
+  voicebox_language: "pt"
+  voicebox_speed: 1.04
   tts_voice: "pt-BR-AntonioNeural"
   tts_rate: "+6%"
   default_mode: "auto"

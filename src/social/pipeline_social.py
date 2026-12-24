@@ -34,7 +34,7 @@ from .media_builder import (
     render_reel_cover,
     render_vertical_video_from_clip,
     resolve_article_image,
-    synthesize_tts_and_srt,
+    synthesize_voice_and_srt,
 )
 from .media_hoster import PublicMediaHoster
 from .oauth_helper import load_social_tokens, update_platform_tokens
@@ -218,6 +218,9 @@ def build_social_assets_for_article(
     mode: str = 'auto',
     video_override: str = '',
     voice: str = '',
+    tts_provider: str = '',
+    voicebox_profile: str = '',
+    voicebox_model_size: str = '',
 ) -> Dict[str, Any]:
     """
     Gera todos os arquivos prontos de uma notícia em data/social/output/<slug>/:
@@ -234,8 +237,14 @@ def build_social_assets_for_article(
     portal_base_url = portal_cfg.get('base_url', 'https://umfuturoproximo.com.br').rstrip('/')
     portal_domain = portal_base_url.replace('https://', '').replace('http://', '')
     social_handle = social_cfg.get('handle', '@umfuturoproximonews')
+    chosen_provider = tts_provider or social_cfg.get('tts_provider', 'voicebox')
     chosen_voice = voice or social_cfg.get('tts_voice', 'pt-BR-AntonioNeural')
     tts_rate = social_cfg.get('tts_rate', '+6%')
+    vb_dir = social_cfg.get('voicebox_dir', r'C:\Projetos\voice')
+    vb_profile = voicebox_profile or social_cfg.get('voicebox_profile', 'Minha Voz')
+    vb_model = voicebox_model_size or social_cfg.get('voicebox_model_size', '1.7B')
+    vb_lang = social_cfg.get('voicebox_language', 'pt')
+    vb_speed = float(social_cfg.get('voicebox_speed', 1.04))
 
     slug = article.get('slug') or slugify(article['title'])
     article = dict(article)
@@ -258,18 +267,25 @@ def build_social_assets_for_article(
     cover_img_path = resolve_article_image(article, portal_base_url=portal_base_url)
     flow_pack = export_google_flow_pack(article, script_pkg, cover_image_path=cover_img_path)
 
-    # 3. Locução neural pt-BR + legendas .srt curtas
+    # 3. Locução na sua voz clonada (Voicebox Qwen3-TTS) ou Edge-TTS + legendas .srt
     narration_mp3 = art_out_dir / f"{slug}_voice.mp3"
     subtitles_srt = art_out_dir / f"{slug}_subs.srt"
-    tts_ok = synthesize_tts_and_srt(
+    tts_res = synthesize_voice_and_srt(
         text=script_pkg['narration_script'],
         audio_dest=narration_mp3,
         srt_dest=subtitles_srt,
+        tts_provider=chosen_provider,
         voice=chosen_voice,
         rate=tts_rate,
+        voicebox_dir=vb_dir,
+        voicebox_profile=vb_profile,
+        voicebox_model_size=vb_model,
+        voicebox_language=vb_lang,
+        voicebox_speed=vb_speed,
     )
-    if not tts_ok or not narration_mp3.exists():
-        raise RuntimeError(f"Falha ao gerar locução Edge-TTS para '{slug}'")
+    if not tts_res.get('ok') or not narration_mp3.exists():
+        raise RuntimeError(f"Falha ao gerar locução ({chosen_provider}) para '{slug}'")
+    voice_used_label = tts_res.get('voice_label', chosen_voice)
 
     audio_dur = probe_video_info(narration_mp3)['duration'] or 20.0
 
@@ -359,7 +375,8 @@ def build_social_assets_for_article(
         'title': article['title'],
         'article_url': article['url'],
         'mode_used': effective_mode,
-        'voice': chosen_voice,
+        'tts_provider': tts_res.get('provider_used', chosen_provider),
+        'voice': voice_used_label,
         'duration_seconds': round(final_vid_info['duration'], 2),
         'resolution': f"{final_vid_info['width']}x{final_vid_info['height']}",
         'reel_mp4': str(reel_mp4),
@@ -385,6 +402,9 @@ def run_social_pipeline(
     tiktok_mode: str = 'auto',
     video_override: str = '',
     voice: str = '',
+    tts_provider: str = '',
+    voicebox_profile: str = '',
+    voicebox_model_size: str = '',
     include_drafts: bool = False,
     dry_run: bool = False,
     force: bool = False,
@@ -493,6 +513,9 @@ def run_social_pipeline(
                     mode=mode,
                     video_override=eff_video_override,
                     voice=voice,
+                    tts_provider=tts_provider,
+                    voicebox_profile=voicebox_profile,
+                    voicebox_model_size=voicebox_model_size,
                 )
                 summary['processed'] += 1
                 item_report['mode_used'] = manifest['mode_used']

@@ -618,6 +618,87 @@ def synthesize_tts_and_srt(
         return False
 
 
+def synthesize_voice_and_srt(
+    text: str,
+    audio_dest: Path,
+    srt_dest: Path,
+    tts_provider: str = 'voicebox',
+    voice: str = 'pt-BR-AntonioNeural',
+    rate: str = '+6%',
+    voicebox_dir: str = r'C:\Projetos\voice',
+    voicebox_profile: str = 'Minha Voz',
+    voicebox_model_size: str = '1.7B',
+    voicebox_language: str = 'pt',
+    voicebox_speed: float = 1.04,
+) -> Dict[str, Any]:
+    """
+    Orquestrador unificado de narração + legendas .srt sincronizadas:
+    - tts_provider='voicebox': sintetiza na sua voz clonada (Qwen3-TTS headless)
+      + acabamento acústico FFmpeg + timestamps palavra-a-palavra via faster-whisper (GPU).
+      Se houver qualquer falha, faz fallback seguro para Edge-TTS.
+    - tts_provider='edge': usa diretamente Edge-TTS neural.
+    """
+    clean_text = re.sub(r'\s+', ' ', (text or '').strip())
+    if (tts_provider or 'edge').lower() == 'voicebox':
+        try:
+            from .voicebox_cloner import (
+                extract_word_timestamps_whisper,
+                polish_voice_wav_to_mp3,
+                synthesize_cloned_voice_wav,
+            )
+
+            raw_wav = audio_dest.with_suffix('.voicebox_raw.wav')
+            vb_meta = synthesize_cloned_voice_wav(
+                text=clean_text,
+                output_wav=raw_wav,
+                voicebox_dir=Path(voicebox_dir),
+                profile=voicebox_profile,
+                model_size=voicebox_model_size,
+                language=voicebox_language,
+            )
+            polish_voice_wav_to_mp3(raw_wav, audio_dest, speed=voicebox_speed)
+            if raw_wav.exists():
+                try:
+                    raw_wav.unlink()
+                except Exception:
+                    pass
+
+            # Alinha legendas palavra-a-palavra com a fala clonada via faster-whisper local
+            word_events = extract_word_timestamps_whisper(audio_dest, language=voicebox_language)
+            if word_events:
+                srt_content = _build_punchy_srt_from_words(word_events, max_words_per_cue=5, max_chars_per_cue=32)
+            else:
+                dur = probe_video_info(audio_dest)['duration'] or 18.0
+                srt_content = _build_fallback_srt(clean_text, dur)
+            srt_dest.write_text(srt_content, encoding='utf-8')
+
+            return {
+                'ok': True,
+                'provider_used': 'voicebox',
+                'voice_label': f"{voicebox_profile} (Qwen3-TTS {voicebox_model_size})",
+                'meta': vb_meta,
+            }
+        except Exception as vb_err:
+            logger.warning(
+                "⚠️ Falha ao sintetizar com Voicebox (%s). Usando Edge-TTS como fallback automático.",
+                vb_err,
+            )
+
+    ok = synthesize_tts_and_srt(
+        text=clean_text,
+        audio_dest=audio_dest,
+        srt_dest=srt_dest,
+        voice=voice,
+        rate=rate,
+    )
+    return {
+        'ok': ok,
+        'provider_used': 'edge',
+        'voice_label': voice,
+        'meta': {},
+    }
+
+
 def _escape_ffmpeg_subpath(path: Path) -> str:
     """Formata caminho Windows para o filtro subtitles='' do FFmpeg sem quebrar no 'C:'."""
     return str(path.resolve()).replace('\\', '/').replace(':', '\\:').replace("'", r"\'")

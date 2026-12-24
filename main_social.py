@@ -66,13 +66,23 @@ def cmd_status(args):
         except ImportError:
             print(f"   {label:<34} ❌ Ausente (pip install -r requirements.txt)")
 
-    # 2. Ollama
+    # 2. Ollama & Voicebox (Voz Clonada Local)
     ollama_cfg = settings.get('ollama', {})
     sgen = SocialScriptGenerator(
         base_url=ollama_cfg.get('base_url', 'http://localhost:11434'),
         model=ollama_cfg.get('model', 'gemma4:12b'),
     )
     print(f"\n2. Ollama Local ({sgen.model}):      {'✅ Online' if sgen.is_available() else '⚠️ Offline (usará fallback determinístico)'}")
+
+    social_cfg = settings.get('social', {})
+    vb_dir = Path(social_cfg.get('voicebox_dir', r'C:\Projetos\voice'))
+    from src.social.voicebox_cloner import list_voicebox_profiles, resolve_voicebox_venv_python
+    vb_py = resolve_voicebox_venv_python(vb_dir)
+    vb_profiles = list_voicebox_profiles(vb_dir)
+    vb_prof_names = ", ".join(f"{p['name']} ({p['language']})" for p in vb_profiles) if vb_profiles else "nenhum"
+    print(f"   Voicebox Clonagem ({social_cfg.get('tts_provider', 'voicebox')}):  {'✅ Pronto' if (vb_py and vb_profiles) else '⚠️ Não encontrado'}")
+    print(f"      -> Perfil padrão: '{social_cfg.get('voicebox_profile', 'Minha Voz')}' | Modelo: Qwen3-TTS {social_cfg.get('voicebox_model_size', '1.7B')}")
+    print(f"      -> Perfis salvos em {vb_dir}: {vb_prof_names}")
 
     # 3. Instagram Graph API
     ig_tok = tokens.get('instagram', {})
@@ -133,6 +143,9 @@ def cmd_generate(args):
         platforms='all',
         video_override=args.video_url or args.video_file or '',
         voice=args.voice or '',
+        tts_provider=args.tts_provider or '',
+        voicebox_profile=args.voice_profile or '',
+        voicebox_model_size=args.voice_model or '',
         include_drafts=args.include_drafts,
         dry_run=True,
         force=True,
@@ -164,6 +177,9 @@ def cmd_run(args):
         tiktok_mode=args.tiktok_mode,
         video_override=args.video_url or args.video_file or '',
         voice=args.voice or '',
+        tts_provider=args.tts_provider or '',
+        voicebox_profile=args.voice_profile or '',
+        voicebox_model_size=args.voice_model or '',
         include_drafts=args.include_drafts,
         dry_run=args.dry_run,
         force=args.force,
@@ -298,6 +314,46 @@ def cmd_auth(args):
     return 1
 
 
+def cmd_test_voice(args):
+    settings = load_settings(args.config)
+    setup_logging(settings)
+    social_cfg = settings.get('social', {})
+    vb_dir = Path(social_cfg.get('voicebox_dir', r'C:\Projetos\voice'))
+    profile = args.profile or social_cfg.get('voicebox_profile', 'Minha Voz')
+    speed = args.speed if args.speed is not None else float(social_cfg.get('voicebox_speed', 1.04))
+
+    sample_text = args.text or (
+        "Os novos robôs humanoides já combinam sensores LiDAR, câmeras de alta velocidade e pele tátil "
+        "para manter o equilíbrio e manipular objetos frágeis com precisão. "
+        "Leia a análise completa no portal Um Futuro Próximo, com link direto na nossa bio."
+    )
+
+    out_dir = Path(__file__).resolve().parent / 'data' / 'social' / 'voice_tests'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sizes = ['0.6B', '1.7B'] if args.model_size == 'both' else [args.model_size]
+
+    from src.social.voicebox_cloner import polish_voice_wav_to_mp3, synthesize_cloned_voice_wav
+
+    print(f"\n🎙️ TESTANDO VOZ CLONADA '{profile}' (modelos: {', '.join(sizes)} | velocidade: {speed:.2f}x)...\n")
+    for sz in sizes:
+        wav_path = out_dir / f"teste_{sz}.wav"
+        mp3_path = out_dir / f"teste_{sz}_broadcast.mp3"
+        meta = synthesize_cloned_voice_wav(
+            text=sample_text,
+            output_wav=wav_path,
+            voicebox_dir=vb_dir,
+            profile=profile,
+            model_size=sz,
+            language=social_cfg.get('voicebox_language', 'pt'),
+        )
+        polish_voice_wav_to_mp3(wav_path, mp3_path, speed=speed)
+        print(f"   ✅ Modelo Qwen3-TTS {sz} ({meta.get('device', '?')}):")
+        print(f"      ⏱️ Tempo de geração: {meta.get('total_seconds', '?')}s (carga={meta.get('load_seconds', '?')}s, síntese={meta.get('gen_seconds', '?')}s)")
+        print(f"      🔊 WAV original:     {wav_path} ({meta.get('duration_seconds', '?')}s)")
+        print(f"      📻 MP3 broadcast:    {mp3_path}\n")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='Automação de Vídeos Curtos & Posts para @umfuturoproximonews (Instagram e TikTok)'
@@ -316,7 +372,10 @@ def main():
     p_gen.add_argument('--mode', choices=['auto', 'clip', 'reel', 'flow'], default='auto')
     p_gen.add_argument('--video-url', default=None, help='URL explícita de vídeo (YouTube, X, MP4) para recortar')
     p_gen.add_argument('--video-file', default=None, help='Arquivo de vídeo local (ex: exportado do Google Flow)')
-    p_gen.add_argument('--voice', default=None, help='Voz neural (ex: pt-BR-AntonioNeural ou pt-BR-ThalitaMultilingualNeural)')
+    p_gen.add_argument('--voice', default=None, help='Voz Edge-TTS de fallback (ex: pt-BR-AntonioNeural)')
+    p_gen.add_argument('--tts-provider', choices=['voicebox', 'edge'], default=None, help='Motor de voz: voicebox (sua voz clonada) ou edge')
+    p_gen.add_argument('--voice-profile', default=None, help="Perfil do Voicebox (padrão: 'Minha Voz')")
+    p_gen.add_argument('--voice-model', choices=['0.6B', '1.7B'], default=None, help='Tamanho do modelo Qwen3-TTS (0.6B ou 1.7B)')
     p_gen.add_argument('--include-drafts', action='store_true', help='Incluir artigos em rascunho no Supabase')
     p_gen.add_argument('--config', default=None)
     p_gen.set_defaults(func=cmd_generate)
@@ -332,11 +391,23 @@ def main():
     p_run.add_argument('--video-url', default=None)
     p_run.add_argument('--video-file', default=None)
     p_run.add_argument('--voice', default=None)
+    p_run.add_argument('--tts-provider', choices=['voicebox', 'edge'], default=None)
+    p_run.add_argument('--voice-profile', default=None)
+    p_run.add_argument('--voice-model', choices=['0.6B', '1.7B'], default=None)
     p_run.add_argument('--include-drafts', action='store_true')
     p_run.add_argument('--dry-run', action='store_true')
     p_run.add_argument('--force', action='store_true', help='Republica mesmo se já marcado no histórico')
     p_run.add_argument('--config', default=None)
     p_run.set_defaults(func=cmd_run)
+
+    # test-voice
+    p_tv = sub.add_parser('test-voice', help='Gera áudios de teste na sua voz clonada (Voicebox) para validação')
+    p_tv.add_argument('--profile', default=None, help="Nome ou ID do perfil salvo no Voicebox (padrão: 'Minha Voz')")
+    p_tv.add_argument('--model-size', choices=['0.6B', '1.7B', 'both'], default='both')
+    p_tv.add_argument('--text', default=None, help='Texto customizado para o teste')
+    p_tv.add_argument('--speed', type=float, default=None, help='Velocidade final do MP3 broadcast (ex: 1.0 ou 1.04)')
+    p_tv.add_argument('--config', default=None)
+    p_tv.set_defaults(func=cmd_test_voice)
 
     # flow-pack
     p_flow = sub.add_parser('flow-pack', help='Gera pacotes de prompts e imagem de referência para o Google Flow')

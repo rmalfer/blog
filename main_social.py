@@ -263,7 +263,9 @@ def cmd_set_token(args):
         if args.app_secret:
             payload['app_secret'] = args.app_secret.strip()
         update_platform_tokens('instagram', payload)
-        pub = InstagramPublisher(access_token=payload['access_token'], ig_user_id=payload.get('ig_user_id', ''))
+        saved_ig = load_social_tokens().get('instagram', {})
+        resolved_ig_id = payload.get('ig_user_id') or saved_ig.get('ig_user_id', '')
+        pub = InstagramPublisher(access_token=payload['access_token'], ig_user_id=resolved_ig_id)
         try:
             info = pub.resolve_account_info()
             if info.get('ig_user_id'):

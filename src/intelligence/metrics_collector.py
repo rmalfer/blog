@@ -361,15 +361,28 @@ def collect_instagram_metrics(
             avg_watch_sec = 0.0
             has_insights = False
 
-            ins_res = requests.get(
-                f"{base_url}/{mid}/insights",
-                params={
-                    'metric': 'views,reach,saved,shares,total_interactions,ig_reels_avg_watch_time',
-                    'access_token': access_token,
-                },
-                timeout=12,
+            media_prod = (m.get('media_product_type') or m.get('media_type') or '').upper()
+            metric_sets = (
+                [
+                    'views,reach,saved,shares,total_interactions,ig_reels_avg_watch_time',
+                    'views,reach,saved,shares,total_interactions',
+                ]
+                if ('REEL' in media_prod or media_prod == 'VIDEO')
+                else ['views,reach,saved,shares,total_interactions']
             )
-            if ins_res.ok:
+            ins_res = None
+            for metric_str in metric_sets:
+                ins_res = requests.get(
+                    f"{base_url}/{mid}/insights",
+                    params={
+                        'metric': metric_str,
+                        'access_token': access_token,
+                    },
+                    timeout=12,
+                )
+                if ins_res.ok:
+                    break
+            if ins_res is not None and ins_res.ok:
                 has_insights = True
                 insights_ok_any = True
                 for entry in ins_res.json().get('data', []):
@@ -386,7 +399,7 @@ def collect_instagram_metrics(
                     elif mname == 'ig_reels_avg_watch_time':
                         # Meta retorna ig_reels_avg_watch_time em milissegundos
                         avg_watch_sec = round(float(val) / 1000.0, 2) if float(val) > 200 else round(float(val), 2)
-            elif ins_res.status_code in (400, 403):
+            elif ins_res is not None and ins_res.status_code in (400, 403):
                 insights_perm_missing = True
 
             denom = reach if reach > 0 else (views if views > 0 else 0)

@@ -543,7 +543,73 @@ def collect_tiktok_metrics(
                         'repurpose_suggestion': None,
                     })
 
-        # Complementa com envios registrados em social_history.json caso video.list ainda não esteja autorizado
+        # Fallback zero-token via yt-dlp nos vídeos públicos de @umfuturoproximonews (não exige aprovação Production/Display API!)
+        used_ytdlp = False
+        if not posts:
+            public_handle = 'umfuturoproximonews'
+            try:
+                import yt_dlp
+
+                opts = {
+                    'extract_flat': True,
+                    'playlistend': 25,
+                    'skip_download': True,
+                    'quiet': True,
+                    'no_warnings': True,
+                    'ignoreerrors': True,
+                }
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(f'https://www.tiktok.com/@{public_handle}', download=False)
+                entries = (info or {}).get('entries') or []
+                for e in entries:
+                    if not e:
+                        continue
+                    views = int(e.get('view_count') or 0)
+                    likes = int(e.get('like_count') or 0)
+                    cmts = int(e.get('comment_count') or 0)
+                    shares = int(e.get('repost_count') or 0)
+                    er = round(((likes + cmts + shares) / views) * 100, 2) if views > 0 else 0.0
+                    ts = e.get('timestamp')
+                    dt_iso = datetime.fromtimestamp(int(ts), tz=timezone.utc).isoformat() if ts else None
+                    vid_id = str(e.get('id') or '')
+                    permalink = e.get('url') or e.get('webpage_url') or (
+                        f'https://www.tiktok.com/@{public_handle}/video/{vid_id}' if vid_id else f'https://www.tiktok.com/@{public_handle}'
+                    )
+                    posts.append({
+                        'id': vid_id or f'tt-{len(posts)}',
+                        'platform': 'tiktok',
+                        'slug': None,
+                        'title': (e.get('title') or e.get('description') or 'Vídeo TikTok')[:140],
+                        'permalink': permalink,
+                        'media_type': 'TIKTOK_PUBLIC',
+                        'published_at': dt_iso,
+                        'duration_seconds': e.get('duration'),
+                        'views_count': views,
+                        'reach_count': views,
+                        'likes_count': likes,
+                        'comments_count': cmts,
+                        'shares_count': shares,
+                        'saves_count': 0,
+                        'avg_watch_time_sec': 0.0,
+                        'watch_through_pct': 0.0,
+                        'rewatch_ratio': 0.0,
+                        'shares_to_reach_pct': round((shares / views) * 100, 2) if views > 0 else 0.0,
+                        'saves_to_reach_pct': 0.0,
+                        'engagement_rate_pct': er,
+                        'insights_available': True,
+                        'repurpose_suggestion': (
+                            'Ótima tração inicial no TikTok! Aproveite a mesma abertura curta (19-22s) nos próximos temas.'
+                            if views >= 150
+                            else None
+                        ),
+                    })
+                if posts:
+                    used_ytdlp = True
+                    handle = f'@{public_handle}'
+            except Exception as yt_err:
+                logger.debug("Fallback yt-dlp TikTok aviso: %s", yt_err)
+
+        # Complementa com envios registrados em social_history.json caso não haja vídeos públicos ainda
         if not posts and social_history:
             for slug, h in social_history.items():
                 if h.get('tiktok_status') in ('published', 'inbox', 'Sim', 'Inbox'):
@@ -576,14 +642,18 @@ def collect_tiktok_metrics(
                     })
 
         health = {
-            'status': 'connected' if has_video_list_scope else 'partial',
+            'status': 'connected' if (has_video_list_scope or used_ytdlp) else 'partial',
             'label': f"TikTok ({handle})",
             'detail': (
                 f"{len(posts)} vídeos sincronizados via TikTok Display API."
                 if has_video_list_scope
-                else f"Publicação ativa ({len(posts)} envios rastreados); adicione o escopo 'video.list' no app TikTok Developers para leitura automática de views/likes."
+                else (
+                    f"{len(posts)} vídeos públicos sincronizados via yt-dlp local ({sum(p['views_count'] for p in posts)} views, {sum(p['likes_count'] for p in posts)} likes) + envio Sandbox ativo."
+                    if used_ytdlp
+                    else f"Publicação ativa ({len(posts)} envios rastreados)."
+                )
             ),
-            'setup_hint': None if has_video_list_scope else 'No TikTok Developers -> Adicione produto Login Kit / Display API (escopo video.list) e rode auth.',
+            'setup_hint': None if (has_video_list_scope or used_ytdlp) else 'Opcional: adicione Display API em + Add products no TikTok Sandbox.',
         }
         return posts, {
             'tiktok_handle': handle,
@@ -594,6 +664,145 @@ def collect_tiktok_metrics(
     except Exception as e:
         logger.warning("Erro ao coletar TikTok: %s", e)
         return [], {}, {'status': 'error', 'label': 'TikTok API v2', 'detail': str(e)[:200]}
+
+
+def collect_youtube_metrics(
+    channel_url: str,
+    articles: List[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any]]:
+    """Coleta vídeos e Shorts do canal próprio do YouTube via yt-dlp local (zero API key / zero tokens)."""
+    clean_base = (channel_url or '').strip().rstrip('/')
+    if not clean_base:
+        return [], {}, {
+            'status': 'not_configured',
+            'label': 'YouTube',
+            'detail': 'URL do canal YouTube não configurada.',
+        }
+
+    handle = clean_base.split('/')[-1] if '/' in clean_base else clean_base
+    posts: List[Dict[str, Any]] = []
+    seen_ids = set()
+    subscribers: Optional[int] = None
+
+    try:
+        import yt_dlp
+
+        flat_opts = {
+            'extract_flat': True,
+            'playlistend': 20,
+            'skip_download': True,
+            'quiet': True,
+            'no_warnings': True,
+            'ignoreerrors': True,
+        }
+        detail_opts = {
+            'skip_download': True,
+            'quiet': True,
+            'no_warnings': True,
+            'ignoreerrors': True,
+        }
+
+        for tab in ('videos', 'shorts'):
+            tab_url = f"{clean_base}/{tab}"
+            try:
+                with yt_dlp.YoutubeDL(flat_opts) as ydl:
+                    info = ydl.extract_info(tab_url, download=False)
+            except Exception:
+                continue
+            if not info:
+                continue
+            if info.get('channel_follower_count') is not None:
+                subscribers = int(info['channel_follower_count'])
+
+            for entry in (info.get('entries') or [])[:15]:
+                if not entry:
+                    continue
+                vid_id = str(entry.get('id') or '')
+                if not vid_id or vid_id in seen_ids:
+                    continue
+                seen_ids.add(vid_id)
+
+                vid_url = f"https://www.youtube.com/shorts/{vid_id}" if tab == 'shorts' else f"https://www.youtube.com/watch?v={vid_id}"
+                title = entry.get('title') or 'Vídeo YouTube'
+                views = int(entry.get('view_count') or 0)
+                likes = int(entry.get('like_count') or 0)
+                cmts = int(entry.get('comment_count') or 0)
+                dur = entry.get('duration')
+                pub_iso = None
+
+                # Busca likes, comentários e data de publicação (rápido para os vídeos do próprio canal)
+                try:
+                    with yt_dlp.YoutubeDL(detail_opts) as dydl:
+                        d = dydl.extract_info(vid_url, download=False)
+                    if d:
+                        title = d.get('title') or title
+                        views = int(d.get('view_count') or views)
+                        likes = int(d.get('like_count') or likes)
+                        cmts = int(d.get('comment_count') or cmts)
+                        dur = d.get('duration') or dur
+                        if d.get('channel_follower_count') is not None:
+                            subscribers = int(d['channel_follower_count'])
+                        up = str(d.get('upload_date') or '')
+                        if len(up) == 8 and up.isdigit():
+                            pub_iso = datetime.strptime(up, '%Y%m%d').replace(tzinfo=timezone.utc).isoformat()
+                except Exception:
+                    pass
+
+                er = round(((likes + cmts) / views) * 100, 2) if views > 0 else 0.0
+                matched_slug = None
+                for a in articles:
+                    if vid_id and vid_id in (a.get('content') or ''):
+                        matched_slug = a.get('slug')
+                        break
+
+                is_short = tab == 'shorts' or (dur is not None and dur <= 65)
+                posts.append({
+                    'id': vid_id,
+                    'platform': 'youtube',
+                    'slug': matched_slug,
+                    'title': title[:140],
+                    'permalink': vid_url,
+                    'media_type': 'YOUTUBE_SHORT' if is_short else 'YOUTUBE_VIDEO',
+                    'published_at': pub_iso,
+                    'duration_seconds': round(float(dur), 1) if dur else None,
+                    'views_count': views,
+                    'reach_count': views,
+                    'likes_count': likes,
+                    'comments_count': cmts,
+                    'shares_count': 0,
+                    'saves_count': 0,
+                    'avg_watch_time_sec': 0.0,
+                    'watch_through_pct': 0.0,
+                    'rewatch_ratio': 0.0,
+                    'shares_to_reach_pct': 0.0,
+                    'saves_to_reach_pct': 0.0,
+                    'engagement_rate_pct': er,
+                    'insights_available': True,
+                    'repurpose_suggestion': (
+                        f"Recortar destaque de 25s para Reels/TikTok: python main_social.py generate --mode clip --video-url \"{vid_url}\""
+                        if not is_short
+                        else None
+                    ),
+                })
+
+        total_views = sum(p['views_count'] for p in posts)
+        total_likes = sum(p['likes_count'] for p in posts)
+        subs_txt = f" • {subscribers} inscritos" if subscribers is not None else ""
+        health = {
+            'status': 'connected',
+            'label': f"YouTube ({handle})",
+            'detail': f"{len(posts)} vídeos sincronizados via yt-dlp local ({total_views} views, {total_likes} likes{subs_txt}).",
+        }
+        return posts, {
+            'youtube_handle': handle,
+            'youtube_subscribers': subscribers,
+            'youtube_videos_count': len(posts),
+            'youtube_views_total': total_views,
+            'youtube_likes_total': total_likes,
+        }, health
+    except Exception as e:
+        logger.warning("Erro ao coletar YouTube (%s): %s", clean_base, e)
+        return [], {}, {'status': 'error', 'label': f'YouTube ({handle})', 'detail': str(e)[:200]}
 
 
 def _compute_timing_heatmap(
@@ -707,15 +916,20 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
             'setup_hint': 'python main_intelligence.py auth-google',
         }
 
-    # 2. Instagram & TikTok
+    # 2. Instagram, TikTok & YouTube
     ig_posts, ig_summary, ig_health = collect_instagram_metrics(articles, social_history)
     tt_posts, tt_summary, tt_health = collect_tiktok_metrics(social_history)
+    yt_channel_url = str(intel_cfg.get('youtube_channel_url') or 'https://www.youtube.com/@umfuturoproximonewsletter').strip()
+    yt_posts, yt_summary, yt_health = collect_youtube_metrics(yt_channel_url, articles)
+
     integration_health['instagram'] = ig_health
     integration_health['tiktok'] = tt_health
+    integration_health['youtube'] = yt_health
 
-    social_posts = ig_posts + tt_posts
+    social_posts = ig_posts + tt_posts + yt_posts
     ig_slugs = {p['slug'] for p in ig_posts if p.get('slug')}
     tt_slugs = {p['slug'] for p in tt_posts if p.get('slug')}
+    yt_slugs = {p['slug'] for p in yt_posts if p.get('slug')}
 
     # 3. Consolida artigos do portal
     portal_metrics: List[Dict[str, Any]] = []
@@ -737,7 +951,7 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
 
         has_ig = bool(slug in ig_slugs or embedded_social.get('instagram') or hist.get('instagram_url'))
         has_tt = bool(slug in tt_slugs or embedded_social.get('tiktok') or hist.get('tiktok_status'))
-        has_yt = bool(yt_url or embedded_social.get('youtube'))
+        has_yt = bool(slug in yt_slugs or yt_url or embedded_social.get('youtube'))
 
         portal_metrics.append({
             'id': art.get('id'),
@@ -780,6 +994,7 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
         **gsc_summary,
         **ig_summary,
         **tt_summary,
+        **yt_summary,
     }
 
     heatmap = _compute_timing_heatmap(portal_metrics, social_posts)

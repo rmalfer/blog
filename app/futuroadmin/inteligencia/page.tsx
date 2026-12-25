@@ -665,7 +665,7 @@ export default function InteligenciaAdminPage() {
             <div className="p-4 border-b border-neutral-200 flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-black text-black">
-                  Performance Social — @umfuturoproximonews (Instagram & TikTok)
+                  Performance Social — @umfuturoproximonews (Instagram, TikTok & YouTube)
                 </h2>
                 <p className="text-xs text-neutral-500">
                   Métricas coletadas via APIs oficiais + diagnóstico automático de reaproveitamento (Nova Abertura / Carrossel).
@@ -721,6 +721,8 @@ export default function InteligenciaAdminPage() {
                             className={`px-2 py-0.5 rounded font-black uppercase text-[10px] ${
                               p.platform === 'instagram'
                                 ? 'bg-pink-100 text-pink-800'
+                                : p.platform === 'youtube'
+                                ? 'bg-red-100 text-red-700'
                                 : 'bg-neutral-900 text-white'
                             }`}
                           >

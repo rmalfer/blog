@@ -56,6 +56,26 @@ def build_strategic_recommendations(state: Dict[str, Any]) -> List[Dict[str, Any
             'related_slug': top_gem['slug'],
         })
 
+    # 2B. Comparativo de Origem: Fábrica Local vs. Externo (Meta Muse / Avulsos)
+    origin_cmp = summary.get('origin_comparison') or {}
+    loc_o = origin_cmp.get('portal_local') or {}
+    ext_o = origin_cmp.get('externo_muse') or {}
+    if ext_o.get('posts', 0) > 0 and loc_o.get('posts', 0) > 0:
+        winner = 'Externo / Meta Muse' if ext_o.get('avg_views', 0) > loc_o.get('avg_views', 0) else 'Fábrica Local'
+        recs.append({
+            'id': 'rec-origin-comparison',
+            'category': 'growth',
+            'priority': 'medium',
+            'title': f"Comparativo de Produção: {winner} lidera em média de views",
+            'why': (
+                f"Fábrica Local: {loc_o.get('posts', 0)} posts ({loc_o.get('avg_views', 0)} views/post) vs. "
+                f"Externo / Muse: {ext_o.get('posts', 0)} posts ({ext_o.get('avg_views', 0)} views/post)."
+            ),
+            'action': 'Acompanhe na aba Métricas & Redes Sociais quais ganchos do Muse e da Fábrica Local retêm mais e replique o padrão vencedor.',
+            'metric_badge': f"Local {loc_o.get('avg_views', 0)} vs Muse {ext_o.get('avg_views', 0)}",
+            'related_slug': None,
+        })
+
     # 3. Escopos de API para métricas profundas (Instagram Insights / GA4 / TikTok Display)
     ig_h = health.get('instagram') or {}
     if ig_h.get('status') == 'partial':

@@ -56,6 +56,7 @@ export default function InteligenciaAdminPage() {
   const [qualityGateFilter, setQualityGateFilter] = useState('all');
   const [selectedAudit, setSelectedAudit] = useState<IntelligenceQualityAudit | null>(null);
   const [portalSearch, setPortalSearch] = useState('');
+  const [socialOriginFilter, setSocialOriginFilter] = useState<'all' | 'portal_local' | 'externo_muse'>('all');
 
   // Form Novo Concorrente
   const [newCompName, setNewCompName] = useState('');
@@ -277,6 +278,26 @@ export default function InteligenciaAdminPage() {
       .filter((a) => a.title.toLowerCase().includes(q) || a.slug.toLowerCase().includes(q))
       .slice(0, 80);
   }, [portalArticles, portalSearch]);
+
+  const filteredSocialPosts = useMemo(() => {
+    if (socialOriginFilter === 'all') return socialPosts;
+    return socialPosts.filter((p) => (p.source_origin || (p.slug ? 'portal_local' : 'externo_muse')) === socialOriginFilter);
+  }, [socialPosts, socialOriginFilter]);
+
+  const originComparison = summary.origin_comparison || {
+    portal_local: {
+      posts: socialPosts.filter((p) => (p.source_origin || (p.slug ? 'portal_local' : 'externo_muse')) === 'portal_local').length,
+      views: socialPosts.filter((p) => (p.source_origin || (p.slug ? 'portal_local' : 'externo_muse')) === 'portal_local').reduce((s, x) => s + (x.views_count || 0), 0),
+      avg_views: 0,
+      likes: socialPosts.filter((p) => (p.source_origin || (p.slug ? 'portal_local' : 'externo_muse')) === 'portal_local').reduce((s, x) => s + (x.likes_count || 0), 0),
+    },
+    externo_muse: {
+      posts: socialPosts.filter((p) => (p.source_origin || (p.slug ? 'portal_local' : 'externo_muse')) === 'externo_muse').length,
+      views: socialPosts.filter((p) => (p.source_origin || (p.slug ? 'portal_local' : 'externo_muse')) === 'externo_muse').reduce((s, x) => s + (x.views_count || 0), 0),
+      avg_views: 0,
+      likes: socialPosts.filter((p) => (p.source_origin || (p.slug ? 'portal_local' : 'externo_muse')) === 'externo_muse').reduce((s, x) => s + (x.likes_count || 0), 0),
+    },
+  };
 
   if (!authorized || (loading && !state)) {
     return (
@@ -660,17 +681,63 @@ export default function InteligenciaAdminPage() {
             </div>
           </div>
 
+          {/* Comparativo Fábrica Local vs Externo / Meta Muse */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex items-center justify-between gap-4">
+              <div>
+                <div className="text-[11px] font-black uppercase text-emerald-800">
+                  Origem: Fábrica Local (Portal → Redes)
+                </div>
+                <div className="text-2xl font-black text-emerald-950 mt-1">
+                  {(originComparison.portal_local?.views || 0).toLocaleString('pt-BR')} views
+                </div>
+                <div className="text-xs text-emerald-800 font-semibold">
+                  {originComparison.portal_local?.posts || 0} posts • média {originComparison.portal_local?.avg_views || 0} views/post • {originComparison.portal_local?.likes || 0} likes
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-500 text-black text-[10px] font-black uppercase shrink-0">
+                Pipeline Local
+              </span>
+            </div>
+
+            <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-4 flex items-center justify-between gap-4">
+              <div>
+                <div className="text-[11px] font-black uppercase text-indigo-800">
+                  Origem: Externo / Meta Muse (IG &amp; TikTok)
+                </div>
+                <div className="text-2xl font-black text-indigo-950 mt-1">
+                  {(originComparison.externo_muse?.views || 0).toLocaleString('pt-BR')} views
+                </div>
+                <div className="text-xs text-indigo-800 font-semibold">
+                  {originComparison.externo_muse?.posts || 0} posts • média {originComparison.externo_muse?.avg_views || 0} views/post • {originComparison.externo_muse?.likes || 0} likes
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-black uppercase shrink-0">
+                Muse / Externo
+              </span>
+            </div>
+          </div>
+
           {/* Tabela de Posts Sociais (@umfuturoproximonews) */}
           <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
-            <div className="p-4 border-b border-neutral-200 flex items-center justify-between">
+            <div className="p-4 border-b border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-black text-black">
-                  Performance Social — @umfuturoproximonews (Instagram, TikTok & YouTube)
+                  Performance Social — @umfuturoproximonews (Instagram, TikTok &amp; YouTube)
                 </h2>
                 <p className="text-xs text-neutral-500">
-                  Métricas coletadas via APIs oficiais + diagnóstico automático de reaproveitamento (Nova Abertura / Carrossel).
+                  Métricas unificadas de posts da Fábrica Local e posts criados externamente (Meta Muse / avulsos).
                 </p>
               </div>
+              <select
+                value={socialOriginFilter}
+                onChange={(e) => setSocialOriginFilter(e.target.value as any)}
+                className="px-3 py-1.5 text-xs font-bold bg-neutral-50 border border-neutral-300 rounded-lg"
+              >
+                <option value="all">Todas origens ({socialPosts.length})</option>
+                <option value="portal_local">Somente Fábrica Local ({originComparison.portal_local?.posts || 0})</option>
+                <option value="externo_muse">Somente Externo / Muse ({originComparison.externo_muse?.posts || 0})</option>
+              </select>
             </div>
 
             <div className="overflow-x-auto">
@@ -678,7 +745,7 @@ export default function InteligenciaAdminPage() {
                 <thead className="bg-neutral-100 border-b border-neutral-200 font-black uppercase text-neutral-600">
                   <tr>
                     <th className="px-4 py-3">Publicação</th>
-                    <th className="px-3 py-3">Rede</th>
+                    <th className="px-3 py-3">Rede / Origem</th>
                     <th className="px-3 py-3 text-right">Views</th>
                     <th className="px-3 py-3 text-right">Alcance</th>
                     <th className="px-3 py-3 text-right">Likes / Cmts</th>
@@ -688,14 +755,16 @@ export default function InteligenciaAdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200">
-                  {socialPosts.length === 0 ? (
+                  {filteredSocialPosts.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="px-6 py-10 text-center text-neutral-400">
-                        Nenhuma publicação social sincronizada ainda. Clique em Atualizar Tudo Local.
+                        Nenhuma publicação social encontrada para este filtro.
                       </td>
                     </tr>
                   ) : (
-                    socialPosts.map((p) => (
+                    filteredSocialPosts.map((p) => {
+                      const origin = p.source_origin || (p.slug ? 'portal_local' : 'externo_muse');
+                      return (
                       <tr key={`${p.platform}-${p.id}`} className="hover:bg-neutral-50">
                         <td className="px-4 py-3 max-w-xs">
                           <div className="font-bold text-black line-clamp-1">{p.title}</div>
@@ -716,18 +785,31 @@ export default function InteligenciaAdminPage() {
                             )}
                           </div>
                         </td>
-                        <td className="px-3 py-3">
-                          <span
-                            className={`px-2 py-0.5 rounded font-black uppercase text-[10px] ${
-                              p.platform === 'instagram'
-                                ? 'bg-pink-100 text-pink-800'
-                                : p.platform === 'youtube'
-                                ? 'bg-red-100 text-red-700'
-                                : 'bg-neutral-900 text-white'
-                            }`}
-                          >
-                            {p.platform}
-                          </span>
+                        <td className="px-3 py-3 space-y-1">
+                          <div>
+                            <span
+                              className={`px-2 py-0.5 rounded font-black uppercase text-[10px] ${
+                                p.platform === 'instagram'
+                                  ? 'bg-pink-100 text-pink-800'
+                                  : p.platform === 'youtube'
+                                  ? 'bg-red-100 text-red-700'
+                                  : 'bg-neutral-900 text-white'
+                              }`}
+                            >
+                              {p.platform}
+                            </span>
+                          </div>
+                          <div>
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-bold uppercase text-[9px] ${
+                                origin === 'portal_local'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-indigo-100 text-indigo-800'
+                              }`}
+                            >
+                              {origin === 'portal_local' ? 'Fábrica Local' : 'Externo / Muse'}
+                            </span>
+                          </div>
                         </td>
                         <td className="px-3 py-3 text-right font-mono font-bold">
                           {p.views_count.toLocaleString('pt-BR')}
@@ -749,7 +831,8 @@ export default function InteligenciaAdminPage() {
                           {p.repurpose_suggestion || 'Performance equilibrada.'}
                         </td>
                       </tr>
-                    ))
+                    );
+                    })
                   )}
                 </tbody>
               </table>

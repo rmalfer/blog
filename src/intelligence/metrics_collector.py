@@ -249,6 +249,7 @@ def _match_slug_from_social(
 ) -> Tuple[Optional[str], Optional[float]]:
     """Associa um Reel/TikTok ao slug da notícia do portal e descobre a duração local do MP4 se existir."""
     clean_link = (permalink or '').rstrip('/')
+    # 1. Match direto por permalink salvo em social_history.json
     for slug, h in (social_history or {}).items():
         ig_u = (h.get('instagram_url') or '').rstrip('/')
         if clean_link and ig_u and clean_link == ig_u:
@@ -258,20 +259,32 @@ def _match_slug_from_social(
                 dur = probe_video_info(Path(mp4)).get('duration')
             return slug, dur
 
-    cap_lower = (caption or '').lower()
-    for art in articles:
-        slug = art.get('slug') or ''
-        title_words = [w for w in re.findall(r'[a-záàâãéêíóôõúç0-9]{4,}', (art.get('title') or '').lower())][:5]
+    # 2. Match por legenda/título gerado localmente em data/social/output/<slug>/ (evita falsos positivos em posts do Meta Muse)
+    cap_lower = (caption or '').lower().strip()
+    cap_first = cap_lower.splitlines()[0].strip() if cap_lower else ''
+    for slug, h in (social_history or {}).items():
         if slug and slug in cap_lower:
             return slug, None
-        if len(title_words) >= 3 and sum(1 for w in title_words if w in cap_lower) >= 3:
-            mp4_guess = BASE_DIR / 'data' / 'social' / 'output' / slug
-            dur = None
-            if mp4_guess.exists():
-                mp4s = list(mp4_guess.glob('*reel*.mp4')) + list(mp4_guess.glob('*.mp4'))
-                if mp4s:
-                    dur = probe_video_info(mp4s[0]).get('duration')
-            return slug, dur
+        slug_dir = BASE_DIR / 'data' / 'social' / 'output' / slug
+        for cf in ('caption_instagram.txt', 'caption_tiktok.txt'):
+            cpath = slug_dir / cf
+            if cpath.exists():
+                try:
+                    local_first = cpath.read_text(encoding='utf-8', errors='replace').strip().splitlines()[0].strip().lower()
+                    if len(local_first) >= 24 and (local_first[:28] in cap_first or cap_first[:28] in local_first):
+                        dur = None
+                        mp4 = h.get('reel_mp4')
+                        if mp4 and Path(mp4).exists():
+                            dur = probe_video_info(Path(mp4)).get('duration')
+                        return slug, dur
+                except Exception:
+                    pass
+
+    # 3. Match explícito apenas se a legenda citar a URL/slug exato da matéria no portal
+    for art in articles:
+        slug = art.get('slug') or ''
+        if slug and f'/noticia/{slug}' in cap_lower:
+            return slug, None
     return None, None
 
 
@@ -413,6 +426,7 @@ def collect_instagram_metrics(
             post_obj = {
                 'id': mid,
                 'platform': 'instagram',
+                'source_origin': 'portal_local' if slug else 'externo_muse',
                 'slug': slug,
                 'title': title_line[:140],
                 'permalink': permalink,
@@ -469,6 +483,7 @@ def collect_instagram_metrics(
 
 def collect_tiktok_metrics(
     social_history: Dict[str, Any],
+    articles: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any]]:
     """Coleta vídeos do TikTok via Display API v2 (`video.list`) ou fallback local via histórico + yt-dlp."""
     from ..social.oauth_helper import update_platform_tokens
@@ -575,11 +590,14 @@ def collect_tiktok_metrics(
                     permalink = e.get('url') or e.get('webpage_url') or (
                         f'https://www.tiktok.com/@{public_handle}/video/{vid_id}' if vid_id else f'https://www.tiktok.com/@{public_handle}'
                     )
+                    tt_title = (e.get('title') or e.get('description') or 'Vídeo TikTok')[:140]
+                    matched_slug, _ = _match_slug_from_social(permalink, tt_title, social_history, articles or [])
                     posts.append({
                         'id': vid_id or f'tt-{len(posts)}',
                         'platform': 'tiktok',
-                        'slug': None,
-                        'title': (e.get('title') or e.get('description') or 'Vídeo TikTok')[:140],
+                        'source_origin': 'portal_local' if matched_slug else 'externo_muse',
+                        'slug': matched_slug,
+                        'title': tt_title,
                         'permalink': permalink,
                         'media_type': 'TIKTOK_PUBLIC',
                         'published_at': dt_iso,
@@ -619,6 +637,7 @@ def collect_tiktok_metrics(
                     posts.append({
                         'id': h.get('tiktok_publish_id') or f'tt-{slug}',
                         'platform': 'tiktok',
+                        'source_origin': 'portal_local',
                         'slug': slug,
                         'title': h.get('title') or slug,
                         'permalink': f'https://www.tiktok.com/@{handle}',
@@ -759,6 +778,7 @@ def collect_youtube_metrics(
                 posts.append({
                     'id': vid_id,
                     'platform': 'youtube',
+                    'source_origin': 'portal_local' if matched_slug else 'externo_muse',
                     'slug': matched_slug,
                     'title': title[:140],
                     'permalink': vid_url,
@@ -918,15 +938,52 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
 
     # 2. Instagram, TikTok & YouTube
     ig_posts, ig_summary, ig_health = collect_instagram_metrics(articles, social_history)
-    tt_posts, tt_summary, tt_health = collect_tiktok_metrics(social_history)
+    tt_posts, tt_summary, tt_health = collect_tiktok_metrics(social_history, articles=articles)
     yt_channel_url = str(intel_cfg.get('youtube_channel_url') or 'https://www.youtube.com/@umfuturoproximonewsletter').strip()
     yt_posts, yt_summary, yt_health = collect_youtube_metrics(yt_channel_url, articles)
+
+    # Garante que se o yt-dlp sofrer rate-limit temporário no TikTok, preserva métricas públicas já coletadas no cache
+    prev_state = store.load_state()
+    prev_tt = [p for p in (prev_state.get('own_metrics') or {}).get('social_posts', []) if p.get('platform') == 'tiktok' and p.get('views_count', 0) > 0]
+    if prev_tt and all(p.get('views_count', 0) == 0 for p in tt_posts):
+        tt_posts = prev_tt
+        tt_health = {
+            'status': 'connected',
+            'label': 'TikTok (@umfuturoproximonews)',
+            'detail': f"{len(tt_posts)} vídeos públicos mantidos do último snapshot ({sum(p['views_count'] for p in tt_posts)} views, {sum(p['likes_count'] for p in tt_posts)} likes).",
+        }
+        tt_summary = {
+            'tiktok_handle': '@umfuturoproximonews',
+            'tiktok_tracked_videos': len(tt_posts),
+            'tiktok_views_total': sum(p['views_count'] for p in tt_posts),
+            'tiktok_likes_total': sum(p['likes_count'] for p in tt_posts),
+        }
 
     integration_health['instagram'] = ig_health
     integration_health['tiktok'] = tt_health
     integration_health['youtube'] = yt_health
 
     social_posts = ig_posts + tt_posts + yt_posts
+    for sp in social_posts:
+        if not sp.get('source_origin'):
+            sp['source_origin'] = 'portal_local' if sp.get('slug') else 'externo_muse'
+
+    local_sp = [p for p in social_posts if p.get('source_origin') == 'portal_local']
+    ext_sp = [p for p in social_posts if p.get('source_origin') == 'externo_muse']
+    origin_comparison = {
+        'portal_local': {
+            'posts': len(local_sp),
+            'views': sum(p.get('views_count', 0) for p in local_sp),
+            'avg_views': round(sum(p.get('views_count', 0) for p in local_sp) / len(local_sp), 1) if local_sp else 0,
+            'likes': sum(p.get('likes_count', 0) for p in local_sp),
+        },
+        'externo_muse': {
+            'posts': len(ext_sp),
+            'views': sum(p.get('views_count', 0) for p in ext_sp),
+            'avg_views': round(sum(p.get('views_count', 0) for p in ext_sp) / len(ext_sp), 1) if ext_sp else 0,
+            'likes': sum(p.get('likes_count', 0) for p in ext_sp),
+        },
+    }
     ig_slugs = {p['slug'] for p in ig_posts if p.get('slug')}
     tt_slugs = {p['slug'] for p in tt_posts if p.get('slug')}
     yt_slugs = {p['slug'] for p in yt_posts if p.get('slug')}
@@ -990,6 +1047,7 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
         'portal_total_views': sum(a['views_count'] for a in portal_metrics),
         'social_crossposted_articles': sum(1 for a in portal_metrics if a['has_instagram'] or a['has_tiktok'] or a['has_youtube']),
         'social_unposted_published': sum(1 for a in published_articles if not (a['has_instagram'] or a['has_tiktok'])),
+        'origin_comparison': origin_comparison,
         **ga4_summary,
         **gsc_summary,
         **ig_summary,

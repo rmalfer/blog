@@ -50,7 +50,7 @@ COLOR_SOFT_GRAY = (225, 228, 226)
 VIDEO_W = 1080
 VIDEO_H = 1920
 SAFE_LEFT = 68
-SAFE_RIGHT = 900        # 180px livres à direita (900..1080) para botões do TikTok e Reels
+SAFE_RIGHT = 896        # 184px livres à direita (896..1080) para botões do TikTok e Reels
 SAFE_WIDTH = SAFE_RIGHT - SAFE_LEFT
 SAFE_TOP = 294          # Abaixo do relógio, abas TikTok e header do Feed + dentro do corte 4:5 (285..1635)
 SAFE_BOTTOM = 1418      # Acima de @usuário, legenda nativa, botão Promover e dock inferior
@@ -60,9 +60,12 @@ CARD_X2 = 896
 CARD_Y1 = 1014
 CARD_Y2 = 1198
 
-PROGRESS_Y = 1412
-SUBTITLE_POS_X = (SAFE_LEFT + SAFE_RIGHT) // 2   # 484px (centro óptico seguro)
-SUBTITLE_POS_Y = 1320
+PROGRESS_Y = 1446
+# Legenda com largura reduzida e centro deslocado para a esquerda (x=68..844 -> centro=456)
+# deixando 236px livres à direita para nunca colidir com os ícones de curtir/salvar/compartilhar do TikTok
+SUBTITLE_SAFE_RIGHT = 844
+SUBTITLE_POS_X = (SAFE_LEFT + SUBTITLE_SAFE_RIGHT) // 2   # 456px (blindado contra ícones do TikTok)
+SUBTITLE_POS_Y = 1338
 
 # Constantes legadas mantidas caso scripts externos importem
 HEADER_H = 500
@@ -274,31 +277,19 @@ def _draw_subtle_channel_watermark(
     social_handle: str = '@umfuturoproximonews',
 ) -> None:
     """
-    Desenha marca d'água autoral sutil anti-corte:
-    monograma circular '(U)' fino + handle do canal com ~42% de opacidade.
-    Posicionada dentro da zona visual segura (impossível recortar sem amputar o vídeo).
+    Desenha a assinatura limpa '@umfuturoproximonews' (sem monograma/círculo U),
+    posicionada diretamente acima do card de destaque com contorno suave para leitura em qualquer fundo.
     """
-    d_size = 34
-    # Sombra suave e anel circular fino inspirado em public/icon.svg
-    draw.ellipse([x + 1, y + 2, x + d_size + 1, y + d_size + 2], fill=(0, 0, 0, 75))
-    draw.ellipse(
-        [x, y, x + d_size, y + d_size],
-        fill=(10, 14, 12, 92),
-        outline=(0, 214, 108, 122),
-        width=2,
-    )
-    font_u = _load_font(black=True, size=18)
-    ubox = draw.textbbox((0, 0), "U", font=font_u)
-    ux = x + (d_size - (ubox[2] - ubox[0])) // 2
-    uy = y + (d_size - (ubox[3] - ubox[1])) // 2 - 3
-    draw.text((ux, uy), "U", font=font_u, fill=(0, 214, 108, 152))
-
     handle_clean = social_handle if social_handle.startswith('@') else f"@{social_handle}"
-    font_wm = _load_font(bold=True, size=19)
-    tx = x + d_size + 10
-    ty = y + 5
-    draw.text((tx + 1, ty + 2), handle_clean, font=font_wm, fill=(0, 0, 0, 95))
-    draw.text((tx, ty), handle_clean, font=font_wm, fill=(255, 255, 255, 112))
+    font_wm = _load_font(bold=True, size=24)
+    draw.text(
+        (x, y),
+        handle_clean,
+        font=font_wm,
+        fill=(255, 255, 255, 236),
+        stroke_width=3,
+        stroke_fill=(0, 0, 0, 205),
+    )
 
 
 def _build_smooth_editorial_scrim(mode_hint: str = 'animated_reel') -> Image.Image:
@@ -372,21 +363,25 @@ def render_9x16_frame_overlay(
     draw = ImageDraw.Draw(fg)
 
     # 1. Pill minimalista da editoria na Safe Zone superior (y = 294px)
+    # Sem bolinha lateral: texto 100% centralizado horizontal e verticalmente
     cat_label = (category_name or 'TECNOLOGIA').upper()
     font_cat = _load_font(black=True, size=20)
     cbox = draw.textbbox((0, 0), cat_label, font=font_cat)
-    cw = (cbox[2] - cbox[0]) + 46
-    ch = 42
+    text_w = cbox[2] - cbox[0]
+    text_h = cbox[3] - cbox[1]
+    cw = text_w + 44
+    ch = 44
     cx, cy = SAFE_LEFT, SAFE_TOP
     draw.rounded_rectangle(
         [cx, cy, cx + cw, cy + ch],
-        radius=21,
+        radius=22,
         fill=(10, 16, 14, 212),
-        outline=(0, 214, 108, 190),
+        outline=(0, 214, 108, 195),
         width=2,
     )
-    draw.ellipse([cx + 15, cy + 15, cx + 27, cy + 27], fill=(*COLOR_EMERALD, 255))
-    draw.text((cx + 35, cy + 9), cat_label, font=font_cat, fill=(*COLOR_EMERALD, 255))
+    tx_cat = cx + (cw - text_w) // 2 - cbox[0]
+    ty_cat = cy + (ch - text_h) // 2 - cbox[1]
+    draw.text((tx_cat, ty_cat), cat_label, font=font_cat, fill=(*COLOR_EMERALD, 255))
 
     # 2. Manchete-gancho com destaque esmeralda (x = 68..900, y = 354..545)
     styled_tokens = _parse_highlighted_words(headline, headline_marked=headline_marked)
@@ -421,8 +416,8 @@ def render_9x16_frame_overlay(
     # Assinatura minimalista sob a manchete (barra esmeralda 96x6px)
     draw.rounded_rectangle([SAFE_LEFT, hy + 8, SAFE_LEFT + 96, hy + 14], radius=3, fill=(*COLOR_EMERALD, 235))
 
-    # 3. Marca d'água sutil do canal anti-corte logo acima do slot dos cards (x=68, y=966)
-    wm_y = 966 if mode_hint == 'animated_reel' else 1172
+    # 3. Handle limpo '@umfuturoproximonews' posicionado logo acima do modal/card de destaque
+    wm_y = (CARD_Y1 - 40) if mode_hint == 'animated_reel' else (CARD_Y1 - 40)
     _draw_subtle_channel_watermark(draw, SAFE_LEFT, wm_y, social_handle=social_handle)
 
     # 4. Trilho de fundo sutil da barra de progresso na Safe Zone (y=1412, x=68..896)
@@ -459,8 +454,9 @@ def render_progressive_highlight_cards(
 
         lines = _wrap_text(d, b_txt, font_body, (CARD_X2 - CARD_X1) - 56)[:3]
         box_h = 184 if len(lines) <= 2 else 212
-        y1 = CARD_Y2 - box_h
-        y2 = CARD_Y2
+        # Mantém o topo fixo em CARD_Y1 para nunca colidir com '@umfuturoproximonews' logo acima
+        y1 = CARD_Y1
+        y2 = CARD_Y1 + box_h
 
         # Sombra externa suave + corpo glass escuro translúcido
         d.rounded_rectangle([CARD_X1 + 2, y1 + 4, CARD_X2 + 2, y2 + 4], radius=22, fill=(0, 0, 0, 110))
@@ -514,8 +510,7 @@ def render_progressive_highlight_cards(
     font_cta_m = _load_font(black=True, size=32)
     font_cta_s = _load_font(bold=True, size=21)
 
-    cd.ellipse([CARD_X1 + 28, cy1 + 24, CARD_X1 + 40, cy1 + 36], fill=(*COLOR_EMERALD, 255))
-    cd.text((CARD_X1 + 48, cy1 + 20), "LEIA A ANÁLISE COMPLETA", font=font_cta_k, fill=(*COLOR_EMERALD, 255))
+    cd.text((CARD_X1 + 28, cy1 + 20), "LEIA A ANÁLISE COMPLETA", font=font_cta_k, fill=(*COLOR_EMERALD, 255))
     cd.text((CARD_X1 + 28, cy1 + 58), portal_domain, font=font_cta_m, fill=(*COLOR_WHITE, 255))
     handle_clean = social_handle if social_handle.startswith('@') else f"@{social_handle}"
     cd.text(
@@ -778,36 +773,62 @@ def _build_punchy_srt_from_words(
     return "\n".join(blocks)
 
 
+def _split_ass_tokens_two_lines(rendered_tokens: List[str], plain_words: List[str], max_chars_line: int = 23) -> str:
+    """
+    Força quebra limpa em até 2 linhas curtas balanceadas (usando \\N no ASS)
+    para que \\pos() nunca estoure a largura e invada os ícones laterais do TikTok/Reels.
+    """
+    full_plain = " ".join(plain_words)
+    if len(full_plain) <= max_chars_line or len(rendered_tokens) <= 2:
+        return " ".join(rendered_tokens)
+
+    # Escolhe o ponto de corte que deixa as 2 linhas mais equilibradas e dentro da largura segura
+    best_split = len(rendered_tokens) // 2
+    best_diff = 10_000
+    for i in range(1, len(rendered_tokens)):
+        l1 = len(" ".join(plain_words[:i]))
+        l2 = len(" ".join(plain_words[i:]))
+        penalty = max(0, l1 - max_chars_line) * 4 + max(0, l2 - max_chars_line) * 4
+        score = abs(l1 - l2) + penalty
+        if score < best_diff:
+            best_diff = score
+            best_split = i
+
+    return " ".join(rendered_tokens[:best_split]) + r"\N" + " ".join(rendered_tokens[best_split:])
+
+
 def _build_karaoke_ass_from_words(words: List[Dict[str, Any]]) -> str:
     """
     Gera arquivo SubStation Alpha (.ass) nativo em 1080x1920 para o FFmpeg:
-    - Posicionado exatamente no centro óptico da Safe Zone (x=484, y=1320), longe dos botões da direita
-      e acima da interface inferior do TikTok e do Instagram Reels.
+    - Largura reduzida em até 2 linhas curtas (máx ~23 chars/linha) centralizadas em x=456, y=1338,
+      deixando ~236px livres na direita para os ícones de curtir/comentar/salvar/compartilhar do TikTok e Reels.
     - Cada palavra falada brilha em Verde-Esmeralda (#00D66C -> BGR &H006CD600&) sem piscar entre palavras.
     """
     font_name = "Segoe UI Black" if (Path(r"C:\Windows\Fonts\seguibl.ttf").exists()) else "Arial"
+    margin_r = VIDEO_W - SUBTITLE_SAFE_RIGHT
     header = (
         "[Script Info]\n"
         "ScriptType: v4.00+\n"
         f"PlayResX: {VIDEO_W}\n"
         f"PlayResY: {VIDEO_H}\n"
-        "WrapStyle: 0\n"
+        "WrapStyle: 2\n"
         "ScaledBorderAndShadow: yes\n\n"
         "[V4+ Styles]\n"
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Editorial,{font_name},44,&H00FFFFFF,&H006CD600,&H00070908,&H96000000,"
-        f"-1,0,0,0,100,100,0,0,1,4.5,2.2,5,{SAFE_LEFT},{VIDEO_W - SAFE_RIGHT},120,1\n\n"
+        f"Style: Editorial,{font_name},40,&H00FFFFFF,&H006CD600,&H00070908,&H96000000,"
+        f"-1,0,0,0,100,100,0,0,1,3.8,1.8,5,{SAFE_LEFT},{margin_r},120,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
 
-    groups = _group_words_into_phrases(words, max_words_per_cue=4, max_chars_per_cue=25)
+    groups = _group_words_into_phrases(words, max_words_per_cue=6, max_chars_per_cue=42)
     events_lines: List[str] = []
 
     for g_idx, group in enumerate(groups):
         next_group_start = groups[g_idx + 1][0]['start'] if (g_idx + 1) < len(groups) else None
+        plain_words = [_escape_ass_word(kw['text']) for kw in group]
         for w_idx, w in enumerate(group):
             st = max(0.0, w['start'])
             if w_idx + 1 < len(group):
@@ -819,14 +840,14 @@ def _build_karaoke_ass_from_words(words: List[Dict[str, Any]]) -> str:
                     en = min(en + 0.08, next_group_start - 0.01)
 
             rendered_tokens = []
-            for k_idx, kw in enumerate(group):
-                safe_w = _escape_ass_word(kw['text'])
+            for k_idx, safe_w in enumerate(plain_words):
                 if k_idx == w_idx:
-                    rendered_tokens.append(r"{\c&H006CD600&\fscx105\fscy105}" + safe_w + r"{\c&H00FFFFFF&\fscx100\fscy100}")
+                    rendered_tokens.append(r"{\c&H006CD600&\fscx103\fscy103}" + safe_w + r"{\c&H00FFFFFF&\fscx100\fscy100}")
                 else:
                     rendered_tokens.append(safe_w)
 
-            line_txt = f"{{\\an5\\pos({SUBTITLE_POS_X},{SUBTITLE_POS_Y})}}" + " ".join(rendered_tokens)
+            wrapped_txt = _split_ass_tokens_two_lines(rendered_tokens, plain_words, max_chars_line=23)
+            line_txt = f"{{\\an5\\pos({SUBTITLE_POS_X},{SUBTITLE_POS_Y})}}{wrapped_txt}"
             events_lines.append(
                 f"Dialogue: 0,{_format_ass_ts(st)},{_format_ass_ts(en)},Editorial,,0,0,0,,{line_txt}"
             )

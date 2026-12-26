@@ -78,6 +78,7 @@ export interface IntelligenceQualityAudit {
 export interface OwnSocialPostMetric {
   id: string;
   platform: 'instagram' | 'tiktok' | 'youtube';
+  source_origin?: 'portal_local' | 'externo_muse';
   slug?: string | null;
   title: string;
   permalink: string;

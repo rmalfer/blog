@@ -2,8 +2,8 @@
 setlocal
 chcp 65001 > nul
 echo ===============================================================
-echo  Um Futuro Proximo - Publicacao Social (@umfuturoproximonews)
-echo  Instagram Reels/Carrossel + TikTok (API Oficial)
+echo  Um Futuro Proximo - Publicacao Social (4 Redes Oficiais)
+echo  Instagram Reels + TikTok + YouTube Shorts + X.com (@umfuturoproximo)
 echo ===============================================================
 echo.
 

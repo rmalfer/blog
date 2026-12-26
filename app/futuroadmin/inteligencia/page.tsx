@@ -723,7 +723,7 @@ export default function InteligenciaAdminPage() {
             <div className="p-4 border-b border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-black text-black">
-                  Performance Social — @umfuturoproximonews (Instagram, TikTok &amp; YouTube)
+                  Performance Social — Instagram, TikTok, YouTube Shorts &amp; X
                 </h2>
                 <p className="text-xs text-neutral-500">
                   Métricas unificadas de posts da Fábrica Local e posts criados externamente (Meta Muse / avulsos).
@@ -793,10 +793,12 @@ export default function InteligenciaAdminPage() {
                                   ? 'bg-pink-100 text-pink-800'
                                   : p.platform === 'youtube'
                                   ? 'bg-red-100 text-red-700'
+                                  : p.platform === 'x'
+                                  ? 'bg-neutral-200 text-black border border-neutral-400'
                                   : 'bg-neutral-900 text-white'
                               }`}
                             >
-                              {p.platform}
+                              {p.platform === 'x' ? 'X' : p.platform}
                             </span>
                           </div>
                           <div>
@@ -975,6 +977,13 @@ export default function InteligenciaAdminPage() {
                             }`}
                           >
                             YT
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-black ${
+                              a.has_x ? 'bg-black text-white' : 'bg-neutral-100 text-neutral-400'
+                            }`}
+                          >
+                            X
                           </span>
                         </div>
                       </td>

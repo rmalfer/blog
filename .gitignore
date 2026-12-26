@@ -9,6 +9,7 @@ config/client_secret.json
 config/settings.yaml
 data/token.json
 data/token_analytics.json
+data/token_youtube.json
 data/social_tokens.json
 data/social/
 data/intelligence/

@@ -2,11 +2,11 @@
 Assistente OAuth 2.0 + Gerenciador de Credenciais Sociais (data/social_tokens.json).
 
 Suporta:
-1. Servidor local de callback HTTP (http://localhost:8765/callback/) para:
-   - TikTok Login Kit v2 com PKCE (S256)
+1. Servidor local de callback HTTP (http://127.0.0.1:9876/callback/) para:
+   - TikTok Login Kit v2 com PKCE (S256 hex)
+   - X.com API v2 OAuth 2.0 com PKCE (RFC 7636 S256 base64url + offline.access + media.write)
    - Instagram Business Login / Facebook Login OAuth2
-2. Salvamento direto de token de longa duração gerado em 1 clique no painel Meta for Developers
-   (python main_social.py set-token --platform instagram --token IGA...)
+2. Salvamento direto de tokens/chaves (Instagram IGA..., TikTok, X.com OAuth 1.0a ou OAuth 2.0).
 """
 
 import base64
@@ -31,15 +31,17 @@ DEFAULT_REDIRECT_URI = 'http://127.0.0.1:9876/callback/'
 
 def load_social_tokens() -> Dict[str, Any]:
     if not TOKENS_FILE.exists():
-        return {'instagram': {}, 'tiktok': {}}
+        return {'instagram': {}, 'tiktok': {}, 'youtube': {}, 'x': {}}
     try:
         data = json.loads(TOKENS_FILE.read_text(encoding='utf-8'))
         data.setdefault('instagram', {})
         data.setdefault('tiktok', {})
+        data.setdefault('youtube', {})
+        data.setdefault('x', {})
         return data
     except Exception as e:
         logger.warning("Erro ao ler %s: %s", TOKENS_FILE, e)
-        return {'instagram': {}, 'tiktok': {}}
+        return {'instagram': {}, 'tiktok': {}, 'youtube': {}, 'x': {}}
 
 
 def save_social_tokens(tokens: Dict[str, Any]) -> None:
@@ -62,6 +64,15 @@ def generate_pkce_pair() -> tuple[str, str]:
     alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~'
     verifier = ''.join(secrets.choice(alphabet) for _ in range(64))
     challenge = hashlib.sha256(verifier.encode('ascii')).hexdigest()
+    return verifier, challenge
+
+
+def generate_rfc7636_pkce_pair() -> tuple[str, str]:
+    """Gera code_verifier e code_challenge padrão RFC 7636 (SHA-256 base64url sem padding, exigido pelo X.com)."""
+    alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~'
+    verifier = ''.join(secrets.choice(alphabet) for _ in range(64))
+    digest = hashlib.sha256(verifier.encode('ascii')).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b'=').decode('ascii')
     return verifier, challenge
 
 
@@ -240,3 +251,101 @@ def run_instagram_oauth_flow(
         'ig_user_id': user_id,
         'expires_at': time.time() + expires_in,
     })
+
+
+def run_x_oauth2_flow(
+    client_id: str,
+    client_secret: str = '',
+    redirect_uri: str = DEFAULT_REDIRECT_URI,
+    scopes: str = 'tweet.read tweet.write users.read media.write offline.access',
+    manual_code: Optional[str] = None,
+    open_browser: bool = True,
+) -> Dict[str, Any]:
+    """Executa o fluxo OAuth 2.0 + PKCE (RFC 7636) do X.com (@umfuturoproximo)."""
+    client_id = (client_id or '').strip()
+    client_secret = (client_secret or '').strip()
+    state = secrets.token_hex(12)
+    verifier, challenge = generate_rfc7636_pkce_pair()
+
+    params = {
+        'response_type': 'code',
+        'client_id': client_id,
+        'redirect_uri': redirect_uri,
+        'scope': scopes,
+        'state': state,
+        'code_challenge': challenge,
+        'code_challenge_method': 'S256',
+    }
+    auth_url = f"https://x.com/i/oauth2/authorize?{urlencode(params)}"
+
+    code = (manual_code or '').strip()
+    if not code:
+        print("\n🔗 URL de Autorização do X.com (@umfuturoproximo):", flush=True)
+        print(f"   {auth_url}\n", flush=True)
+        if open_browser:
+            webbrowser.open(auth_url)
+
+        parsed_redir = urlparse(redirect_uri)
+        is_local = parsed_redir.hostname in ('127.0.0.1', 'localhost')
+        if is_local:
+            port = parsed_redir.port or 9876
+            print(f"⏳ Aguardando autorização no navegador (escutando em {redirect_uri})...", flush=True)
+            result = _capture_oauth_code_localhost(port=port)
+            if 'code' not in result:
+                raise RuntimeError(f"Autorização X.com não retornou código: {result}")
+            code = result['code']
+        else:
+            code = input("Cole aqui o 'code' exibido na página de callback após autorizar no X.com: ").strip()
+
+    headers = {'Content-Type': 'application/x-www-form-urlencoded'}
+    data = {
+        'code': code,
+        'grant_type': 'authorization_code',
+        'client_id': client_id,
+        'redirect_uri': redirect_uri,
+        'code_verifier': verifier,
+    }
+    if client_secret:
+        basic = base64.b64encode(f"{client_id}:{client_secret}".encode('utf-8')).decode('ascii')
+        headers['Authorization'] = f"Basic {basic}"
+
+    token_res = requests.post(
+        'https://api.x.com/2/oauth2/token',
+        headers=headers,
+        data=data,
+        timeout=25,
+    )
+    if not token_res.ok:
+        raise RuntimeError(f"Erro ao trocar código por token no X.com ({token_res.status_code}): {token_res.text}")
+
+    tok = token_res.json()
+    if 'access_token' not in tok:
+        raise RuntimeError(f"Resposta do X.com sem access_token: {tok}")
+
+    payload: Dict[str, Any] = {
+        'client_id': client_id,
+        'access_token': tok['access_token'],
+        'refresh_token': tok.get('refresh_token', ''),
+        'scope': tok.get('scope', scopes),
+        'expires_at': time.time() + float(tok.get('expires_in', 7200)),
+    }
+    if client_secret:
+        payload['client_secret'] = client_secret
+
+    # Resolve @username automaticamente
+    try:
+        me_res = requests.get(
+            'https://api.x.com/2/users/me',
+            headers={'Authorization': f"Bearer {tok['access_token']}"},
+            timeout=15,
+        )
+        if me_res.ok:
+            me_data = me_res.json().get('data') or {}
+            if me_data.get('username'):
+                payload['username'] = me_data['username']
+            if me_data.get('id'):
+                payload['user_id'] = me_data['id']
+    except Exception:
+        pass
+
+    return update_platform_tokens('x', payload)

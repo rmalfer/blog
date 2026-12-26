@@ -45,7 +45,7 @@ export function SocialPostsEditor({ value, onChange }: SocialPostsEditorProps) {
             <span>Publicação nas Redes Sociais (Links Oficiais)</span>
           </label>
           <p className="text-[11px] text-neutral-500 mt-0.5">
-            Cole o link do post em cada rede onde esta notícia foi publicada. O robô preenche Instagram e TikTok automaticamente.
+            Cole o link do post em cada rede onde esta notícia foi publicada. O robô preenche Instagram, TikTok, YouTube Shorts e X automaticamente.
           </p>
         </div>
       </div>

@@ -42,5 +42,11 @@ social:
   default_mode: "auto"
   ig_default_format: "reel"
   tiktok_default_mode: "auto"
+  youtube_privacy: "public"
+  youtube_post_comment: true
+  x_handle: "@umfuturoproximo"
+  x_auto_publish: false
+  x_default_format: "video"
+  x_link_mode: "inline"
   max_per_run: 2
   media_host_provider: "auto"

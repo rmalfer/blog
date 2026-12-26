@@ -1,16 +1,20 @@
 """
-Orquestrador do Pipeline de Redes Sociais (@umfuturoproximonews — Instagram & TikTok).
+Orquestrador do Pipeline de Redes Sociais (4 redes: Instagram, TikTok, YouTube Shorts e X.com).
 
 Fluxo completo:
 1. Lê matérias publicadas no Supabase cruzadas com as planilhas Google Sheets (IA e Robôs).
-2. Filtra notícias ainda não publicadas nas redes (verificando colunas G..J da planilha + histórico local).
+2. Filtra notícias ainda não publicadas nas redes selecionadas (colunas G..O da planilha + histórico local).
 3. Decide automaticamente o formato de maior engajamento:
    - 'google_flow': se houver vídeo pronto em data/social/flow_inbox/<slug>.mp4
    - 'video_clip': se houver link de vídeo na coluna K / CLI ou vídeo real embutido na matéria original
    - 'animated_reel': animação vertical 9:16 com Ken Burns + 3 destaques + locução neural pt-BR + legendas
-4. Renderiza também capa 9:16, carrossel 4:5 (3 slides) e pacote de prompts para Google Flow.
-5. Publica via Instagram Graph API (Reels e/ou Carrossel) e TikTok Content Posting API v2 (Direct ou Inbox).
-6. Registra links/IDs publicados nas colunas G..J da planilha Google Sheets e em data/social/social_history.json.
+4. Renderiza capa 9:16, carrossel 4:5 (3 slides), legendas/copy das 4 redes e pacote Google Flow.
+5. Publica via APIs oficiais:
+   - Instagram Graph API v22.0 (Reels e/ou Carrossel)
+   - TikTok Content Posting API v2 (Direct ou Inbox)
+   - YouTube Data API v3 (Shorts 9:16 + Descrição + 1º Comentário)
+   - X.com API v2 (Post com vídeo/imagem + link clicável para o portal)
+6. Registra links/IDs nas colunas G..O do Google Sheets, em data/social/social_history.json e no Supabase.
 """
 
 from datetime import datetime, timezone
@@ -46,12 +50,16 @@ from .video_extractor import (
     download_and_clip_video,
     find_flow_inbox_video,
 )
+from .x_publisher import XPublisher
+from .youtube_publisher import YouTubePublisher
 
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 OUTPUT_DIR = BASE_DIR / 'data' / 'social' / 'output'
 HISTORY_FILE = BASE_DIR / 'data' / 'social' / 'social_history.json'
+X_MANUAL_QUEUE_JSON = BASE_DIR / 'data' / 'social' / 'x_manual_queue.json'
+X_MANUAL_DOC_PATH = BASE_DIR / 'data' / 'social' / 'POSTS_X_MANUAL.md'
 
 
 def load_social_history() -> Dict[str, Any]:
@@ -68,8 +76,157 @@ def save_social_history(history: Dict[str, Any]) -> None:
     HISTORY_FILE.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
+def export_x_manual_pack(
+    slug: str,
+    title: str,
+    article_url: str,
+    x_post_text: str,
+    x_post_no_link: str = '',
+    x_reply_text: str = '',
+    video_path: Optional[Path] = None,
+    cover_path: Optional[Path] = None,
+    x_handle: str = '@umfuturoproximo',
+) -> Path:
+    """
+    Salva um guia focado no X.com para publicação manual:
+    1. Individual em data/social/output/<slug>/post_x_manual.md
+    2. Consolidado (mais recentes no topo) em data/social/POSTS_X_MANUAL.md
+    """
+    art_dir = OUTPUT_DIR / slug
+    art_dir.mkdir(parents=True, exist_ok=True)
+
+    vid_str = str(video_path) if (video_path and Path(video_path).exists()) else ''
+    cov_str = str(cover_path) if (cover_path and Path(cover_path).exists()) else ''
+    now_iso = datetime.now().isoformat(timespec='seconds')
+
+    item_md_lines = [
+        f"# Post X.com ({x_handle}) — {title}",
+        "",
+        f"- **Portal:** {article_url}",
+        f"- **Gerado em:** {now_iso}",
+    ]
+    if vid_str:
+        item_md_lines.append(f"- **Vídeo MP4 para anexar:** `{vid_str}`")
+    if cov_str:
+        item_md_lines.append(f"- **Imagem de capa (opcional):** `{cov_str}`")
+    item_md_lines += [
+        "",
+        "## Opção 1 — Post Único com Link (Copiar e Colar)",
+        "```text",
+        (x_post_text or '').strip(),
+        "```",
+    ]
+    if x_post_no_link and x_reply_text:
+        item_md_lines += [
+            "",
+            "## Opção 2 — Thread (Post principal limpo + Link na resposta para maior alcance)",
+            "**Post principal:**",
+            "```text",
+            x_post_no_link.strip(),
+            "```",
+            "**1ª resposta (com link clicável):**",
+            "```text",
+            x_reply_text.strip(),
+            "```",
+        ]
+
+    per_article_md = art_dir / 'post_x_manual.md'
+    per_article_md.write_text("\n".join(item_md_lines) + "\n", encoding='utf-8')
+
+    # Atualiza fila consolidada JSON + Markdown
+    queue: Dict[str, Any] = {}
+    if X_MANUAL_QUEUE_JSON.exists():
+        try:
+            queue = json.loads(X_MANUAL_QUEUE_JSON.read_text(encoding='utf-8'))
+        except Exception:
+            queue = {}
+
+    queue[slug] = {
+        'slug': slug,
+        'title': title,
+        'article_url': article_url,
+        'x_post_text': (x_post_text or '').strip(),
+        'x_post_no_link': (x_post_no_link or '').strip(),
+        'x_reply_text': (x_reply_text or '').strip(),
+        'video_path': vid_str,
+        'cover_path': cov_str,
+        'updated_at': now_iso,
+    }
+    X_MANUAL_QUEUE_JSON.parent.mkdir(parents=True, exist_ok=True)
+    X_MANUAL_QUEUE_JSON.write_text(json.dumps(queue, ensure_ascii=False, indent=2), encoding='utf-8')
+
+    _rebuild_consolidated_x_manual_doc(queue, x_handle=x_handle)
+    return X_MANUAL_DOC_PATH
+
+
+def _rebuild_consolidated_x_manual_doc(queue: Dict[str, Any], x_handle: str = '@umfuturoproximo') -> None:
+    """Reconstrói data/social/POSTS_X_MANUAL.md com todos os posts prontos para copiar e colar."""
+    history = load_social_history()
+    entries = sorted(
+        queue.values(),
+        key=lambda e: e.get('updated_at', ''),
+        reverse=True,
+    )
+
+    lines = [
+        f"# Fila de Posts para X.com ({x_handle}) — Publicação Manual",
+        "",
+        f"> Atualizado automaticamente em `{datetime.now().strftime('%d/%m/%Y %H:%M')}`.",
+        "> A publicação automática via API do X está **desligada** (`x_auto_publish: false` em `config/settings.yaml`).",
+        "> Para postar: copie o bloco de texto abaixo, anexe o arquivo MP4 indicado e publique em https://x.com/compose/post.",
+        "",
+        "---",
+        "",
+    ]
+
+    for idx, item in enumerate(entries, start=1):
+        slug = item['slug']
+        hist = history.get(slug, {})
+        x_url = hist.get('x_url') or ''
+        status_badge = f"✅ Publicado ({x_url})" if hist.get('x_status') == 'published' and x_url else "🕒 Pendente no X"
+
+        lines += [
+            f"## {idx}. {item['title']}",
+            f"**Status:** {status_badge}  ",
+            f"**Matéria no portal:** {item['article_url']}  ",
+        ]
+        if item.get('video_path'):
+            lines.append(f"**Vídeo MP4 (arraste para o X):** `{item['video_path']}`  ")
+        if item.get('cover_path'):
+            lines.append(f"**Capa JPG (alternativa):** `{item['cover_path']}`  ")
+
+        lines += [
+            "",
+            "### Texto pronto para colar (com link direto)",
+            "```text",
+            item.get('x_post_text', ''),
+            "```",
+        ]
+        if item.get('x_post_no_link') and item.get('x_reply_text'):
+            lines += [
+                "",
+                "<details>",
+                "<summary>Opção alternativa: Thread (post sem link + link na 1ª resposta)</summary>",
+                "",
+                "**Post principal:**",
+                "```text",
+                item['x_post_no_link'],
+                "```",
+                "",
+                "**1ª resposta:**",
+                "```text",
+                item['x_reply_text'],
+                "```",
+                "</details>",
+            ]
+        lines += ["", "---", ""]
+
+    X_MANUAL_DOC_PATH.parent.mkdir(parents=True, exist_ok=True)
+    X_MANUAL_DOC_PATH.write_text("\n".join(lines), encoding='utf-8')
+
+
 class SocialSheetsTracker:
-    """Lê colunas A:K e atualiza colunas G:J (Instagram / TikTok) nas planilhas Google Sheets."""
+    """Lê colunas A:O e atualiza colunas G:J (Instagram/TikTok) e L:O (YouTube/X) nas planilhas Google Sheets."""
 
     def __init__(self, credentials):
         from googleapiclient.discovery import build
@@ -98,7 +255,7 @@ class SocialSheetsTracker:
             try:
                 res = self.sheets.values().get(
                     spreadsheetId=sid,
-                    range=f"{tab}!A:K",
+                    range=f"{tab}!A:O",
                     valueRenderOption='FORMATTED_VALUE',
                 ).execute()
                 vals = res.get('values', [])
@@ -106,8 +263,9 @@ class SocialSheetsTracker:
                     continue
                 header = vals[0]
                 has_social_header = len(header) >= 9 and any('insta' in str(c).lower() for c in header[6:10])
+                has_extended_header = len(header) >= 15 and any('youtube' in str(c).lower() for c in header[11:15])
                 for row_idx, row in enumerate(vals[1:], start=2):
-                    while len(row) < 11:
+                    while len(row) < 15:
                         row.append('')
                     title = row[1].strip()
                     if not title:
@@ -123,6 +281,7 @@ class SocialSheetsTracker:
                         'spreadsheet_id': sid,
                         'sheet_name': tab,
                         'has_social_header': has_social_header,
+                        'has_extended_header': has_extended_header,
                         'row_number': row_idx,
                         'date': row[0].strip(),
                         'title': title,
@@ -135,6 +294,10 @@ class SocialSheetsTracker:
                         'tt_status': row[8].strip(),
                         'tt_url': row[9].strip(),
                         'video_override': row[10].strip(),
+                        'yt_status': row[11].strip(),
+                        'yt_url': row[12].strip(),
+                        'x_status': row[13].strip(),
+                        'x_url': row[14].strip(),
                         'category_name': src.get('category_name', 'Inteligência Artificial'),
                         'category_slug': src.get('category_slug', 'inteligencia-artificial'),
                     }
@@ -149,6 +312,10 @@ class SocialSheetsTracker:
         ig_url: Optional[str] = None,
         tt_status: Optional[str] = None,
         tt_url: Optional[str] = None,
+        yt_status: Optional[str] = None,
+        yt_url: Optional[str] = None,
+        x_status: Optional[str] = None,
+        x_url: Optional[str] = None,
     ) -> None:
         if not sheet_info or not sheet_info.get('spreadsheet_id'):
             return
@@ -164,6 +331,13 @@ class SocialSheetsTracker:
             })
             sheet_info['has_social_header'] = True
 
+        if (yt_status is not None or yt_url is not None or x_status is not None or x_url is not None) and not sheet_info.get('has_extended_header'):
+            updates.append({
+                'range': f"{tab}!L1:O1",
+                'values': [['YouTube', 'YouTubeUrl', 'X', 'XUrl']],
+            })
+            sheet_info['has_extended_header'] = True
+
         if ig_status is not None:
             updates.append({'range': f"{tab}!G{row_num}", 'values': [[ig_status]]})
         if ig_url is not None:
@@ -172,6 +346,14 @@ class SocialSheetsTracker:
             updates.append({'range': f"{tab}!I{row_num}", 'values': [[tt_status]]})
         if tt_url is not None:
             updates.append({'range': f"{tab}!J{row_num}", 'values': [[tt_url]]})
+        if yt_status is not None:
+            updates.append({'range': f"{tab}!L{row_num}", 'values': [[yt_status]]})
+        if yt_url is not None:
+            updates.append({'range': f"{tab}!M{row_num}", 'values': [[yt_url]]})
+        if x_status is not None:
+            updates.append({'range': f"{tab}!N{row_num}", 'values': [[x_status]]})
+        if x_url is not None:
+            updates.append({'range': f"{tab}!O{row_num}", 'values': [[x_url]]})
 
         if not updates:
             return
@@ -180,7 +362,10 @@ class SocialSheetsTracker:
                 spreadsheetId=sid,
                 body={'valueInputOption': 'USER_ENTERED', 'data': updates},
             ).execute()
-            logger.info("📊 Planilha atualizada (linha %d): IG=%s | TT=%s", row_num, ig_status or '-', tt_status or '-')
+            logger.info(
+                "📊 Planilha atualizada (linha %d): IG=%s | TT=%s | YT=%s | X=%s",
+                row_num, ig_status or '-', tt_status or '-', yt_status or '-', x_status or '-',
+            )
         except Exception as e:
             logger.warning("Falha ao atualizar status social na planilha (linha %d): %s", row_num, e)
 
@@ -368,6 +553,22 @@ def sync_social_history_to_supabase(settings: Dict[str, Any]) -> Dict[str, Any]:
                 'published_at': entry.get('tiktok_published_at') or entry.get('last_generated_at'),
             }
 
+        yt_url = entry.get('youtube_url') or ''
+        if entry.get('youtube_status') == 'published' and _is_valid_http_url(yt_url):
+            updates['youtube'] = {
+                'url': yt_url,
+                'status': 'published',
+                'published_at': entry.get('youtube_published_at') or entry.get('last_generated_at'),
+            }
+
+        x_url = entry.get('x_url') or ''
+        if entry.get('x_status') == 'published' and _is_valid_http_url(x_url):
+            updates['x'] = {
+                'url': x_url,
+                'status': 'published',
+                'published_at': entry.get('x_published_at') or entry.get('last_generated_at'),
+            }
+
         if not updates:
             skipped += 1
             continue
@@ -551,11 +752,37 @@ def build_social_assets_for_article(
             cta_toast_png=cta_toast_png,
         )
 
-    # 6. Salva legendas prontas e manifesto JSON
+    # 6. Salva legendas/posts prontos das 4 redes e manifesto JSON
     ig_caption_file = art_out_dir / 'caption_instagram.txt'
     tt_caption_file = art_out_dir / 'caption_tiktok.txt'
+    yt_caption_file = art_out_dir / 'caption_youtube.txt'
+    yt_comment_file = art_out_dir / 'comment_youtube.txt'
+    x_post_file = art_out_dir / 'post_x.txt'
+    x_reply_file = art_out_dir / 'post_x_reply.txt'
+
     ig_caption_file.write_text(script_pkg['instagram_caption'], encoding='utf-8')
     tt_caption_file.write_text(script_pkg['tiktok_caption'], encoding='utf-8')
+    yt_caption_file.write_text(
+        f"TÍTULO:\n{script_pkg['youtube_title']}\n\nDESCRIÇÃO:\n{script_pkg['youtube_description']}\n",
+        encoding='utf-8',
+    )
+    yt_comment_file.write_text(script_pkg['youtube_comment'], encoding='utf-8')
+    x_post_file.write_text(script_pkg['x_post_text'], encoding='utf-8')
+    x_reply_file.write_text(
+        f"POST PRINCIPAL (SEM LINK):\n{script_pkg['x_post_text_no_link']}\n\nRESPOSTA COM LINK:\n{script_pkg['x_reply_text']}\n",
+        encoding='utf-8',
+    )
+    x_manual_doc = export_x_manual_pack(
+        slug=slug,
+        title=article['title'],
+        article_url=article['url'],
+        x_post_text=script_pkg['x_post_text'],
+        x_post_no_link=script_pkg.get('x_post_text_no_link', ''),
+        x_reply_text=script_pkg.get('x_reply_text', ''),
+        video_path=reel_mp4,
+        cover_path=cover_jpg,
+        x_handle=social_cfg.get('x_handle', '@umfuturoproximo'),
+    )
 
     final_vid_info = probe_video_info(reel_mp4)
     manifest = {
@@ -572,12 +799,41 @@ def build_social_assets_for_article(
         'carousel_slides': [str(p) for p in carousel_slides],
         'caption_instagram_file': str(ig_caption_file),
         'caption_tiktok_file': str(tt_caption_file),
+        'caption_youtube_file': str(yt_caption_file),
+        'comment_youtube_file': str(yt_comment_file),
+        'post_x_file': str(x_post_file),
+        'post_x_reply_file': str(x_reply_file),
+        'post_x_manual_doc': str(x_manual_doc),
         'flow_pack': flow_pack,
         'script': script_pkg,
         'generated_at': datetime.now().isoformat(),
     }
     (art_out_dir / 'metadata.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
     return manifest
+
+
+def _parse_requested_platforms(platforms: str) -> set[str]:
+    raw = (platforms or 'all').strip().lower()
+    if raw in ('', 'all', 'todas'):
+        return {'instagram', 'tiktok', 'youtube', 'x'}
+    alias_map = {
+        'instagram': 'instagram',
+        'ig': 'instagram',
+        'insta': 'instagram',
+        'tiktok': 'tiktok',
+        'tt': 'tiktok',
+        'youtube': 'youtube',
+        'yt': 'youtube',
+        'shorts': 'youtube',
+        'x': 'x',
+        'twitter': 'x',
+    }
+    chosen: set[str] = set()
+    for part in re.split(r'[,\s+]+', raw):
+        p = alias_map.get(part.strip())
+        if p:
+            chosen.add(p)
+    return chosen or {'instagram', 'tiktok', 'youtube', 'x'}
 
 
 def run_social_pipeline(
@@ -588,6 +844,10 @@ def run_social_pipeline(
     platforms: str = 'all',
     ig_format: str = 'reel',
     tiktok_mode: str = 'auto',
+    yt_privacy: str = '',
+    yt_post_comment: Optional[bool] = None,
+    x_format: str = '',
+    x_link_mode: str = '',
     video_override: str = '',
     voice: str = '',
     tts_provider: str = '',
@@ -598,16 +858,27 @@ def run_social_pipeline(
     dry_run: bool = False,
     force: bool = False,
 ) -> Dict[str, Any]:
-    """Executa geração e publicação automatizada no Instagram e TikTok."""
+    """Executa geração e publicação automatizada nas 4 redes: Instagram, TikTok, YouTube Shorts e X.com."""
     settings = load_settings(settings_path)
+    social_cfg = settings.get('social', {})
     tokens = load_social_tokens()
     history = load_social_history()
 
-    want_ig = platforms in ('all', 'instagram', 'ig')
-    want_tt = platforms in ('all', 'tiktok', 'tt')
+    selected = _parse_requested_platforms(platforms)
+    want_ig = 'instagram' in selected
+    want_tt = 'tiktok' in selected
+    want_yt = 'youtube' in selected
+    want_x = 'x' in selected
+
+    eff_yt_privacy = (yt_privacy or social_cfg.get('youtube_privacy', 'public')).strip().lower()
+    eff_yt_comment = bool(social_cfg.get('youtube_post_comment', True)) if yt_post_comment is None else bool(yt_post_comment)
+    x_auto_publish = bool(social_cfg.get('x_auto_publish', False))
+    eff_x_format = (x_format or social_cfg.get('x_default_format', 'video')).strip().lower()
+    eff_x_link_mode = (x_link_mode or social_cfg.get('x_link_mode', 'inline')).strip().lower()
 
     ig_tok = tokens.get('instagram', {})
     tt_tok = tokens.get('tiktok', {})
+    x_tok = tokens.get('x', {})
 
     ig_pub = InstagramPublisher(
         access_token=ig_tok.get('access_token', ''),
@@ -621,8 +892,22 @@ def run_social_pipeline(
         expires_at=float(tt_tok.get('expires_at') or 0.0),
         on_token_refreshed=lambda updated: update_platform_tokens('tiktok', updated),
     )
+    yt_pub = YouTubePublisher()
+    x_pub = XPublisher(
+        client_id=x_tok.get('client_id', ''),
+        client_secret=x_tok.get('client_secret', ''),
+        access_token=x_tok.get('access_token', ''),
+        refresh_token=x_tok.get('refresh_token', ''),
+        expires_at=float(x_tok.get('expires_at') or 0.0),
+        api_key=x_tok.get('api_key', ''),
+        api_secret=x_tok.get('api_secret', ''),
+        access_token_1a=x_tok.get('access_token_1a', ''),
+        access_token_secret_1a=x_tok.get('access_token_secret_1a', ''),
+        username=x_tok.get('username') or social_cfg.get('x_handle', '@umfuturoproximo'),
+        on_token_refreshed=lambda updated: update_platform_tokens('x', updated),
+    )
 
-    # Conecta ao Google Sheets para sincronizar status nas colunas G..J
+    # Conecta ao Google Sheets para sincronizar status nas colunas G..O
     sheets_tracker = None
     sheet_rows_by_slug: Dict[str, Dict[str, Any]] = {}
     try:
@@ -661,14 +946,18 @@ def run_social_pipeline(
 
         ig_done = (hist.get('instagram_status') == 'published') or (sr.get('ig_status', '').lower() == 'sim')
         tt_done = (hist.get('tiktok_status') in ('published', 'inbox')) or (sr.get('tt_status', '').lower() in ('sim', 'inbox'))
+        yt_done = (hist.get('youtube_status') in ('published', 'private')) or (sr.get('yt_status', '').lower() in ('sim', 'privado'))
+        x_done = (hist.get('x_status') == 'published') or (sr.get('x_status', '').lower() == 'sim')
 
         if not force and not slug:
             needs_ig = want_ig and not ig_done
             needs_tt = want_tt and not tt_done
-            if not (needs_ig or needs_tt):
+            needs_yt = want_yt and not yt_done
+            needs_x = want_x and x_auto_publish and not x_done
+            if not (needs_ig or needs_tt or needs_yt or needs_x):
                 continue
 
-        candidates.append((art, sr))
+        candidates.append((art, sr, {'ig': ig_done, 'tt': tt_done, 'yt': yt_done, 'x': x_done}))
         if len(candidates) >= max_items:
             break
 
@@ -676,19 +965,21 @@ def run_social_pipeline(
     hoster = PublicMediaHoster(
         supabase_url=sup_cfg.get('url', ''),
         supabase_service_key=sup_cfg.get('service_role_key', ''),
-        preferred_provider=settings.get('social', {}).get('media_host_provider', 'auto'),
+        preferred_provider=social_cfg.get('media_host_provider', 'auto'),
     )
 
     summary = {
         'processed': 0,
         'published_instagram': 0,
         'published_tiktok': 0,
+        'published_youtube': 0,
+        'published_x': 0,
         'errors': 0,
         'items': [],
     }
 
     try:
-        for art, sr in candidates:
+        for art, sr, done_flags in candidates:
             s = art['slug']
             eff_video_override = video_override or sr.get('video_override', '')
             if not art.get('source_url') and sr.get('source_url'):
@@ -710,6 +1001,8 @@ def run_social_pipeline(
                 summary['processed'] += 1
                 item_report['mode_used'] = manifest['mode_used']
                 item_report['reel_mp4'] = manifest['reel_mp4']
+                item_report['caption_youtube_file'] = manifest['caption_youtube_file']
+                item_report['post_x_file'] = manifest['post_x_file']
 
                 hist_entry = history.get(s, {})
                 hist_entry.update({
@@ -729,9 +1022,11 @@ def run_social_pipeline(
                     summary['items'].append(item_report)
                     continue
 
-                # --- PUBLICAÇÃO INSTAGRAM ---
+                # --- 1. PUBLICAÇÃO INSTAGRAM ---
                 if want_ig:
-                    if not ig_pub.is_configured():
+                    if not force and done_flags['ig']:
+                        item_report['instagram'] = 'already_published'
+                    elif not ig_pub.is_configured():
                         item_report['instagram'] = 'skipped_not_authenticated'
                     else:
                         try:
@@ -772,9 +1067,11 @@ def run_social_pipeline(
                             item_report['instagram_error'] = str(ig_err)
                             summary['errors'] += 1
 
-                # --- PUBLICAÇÃO TIKTOK ---
+                # --- 2. PUBLICAÇÃO TIKTOK ---
                 if want_tt:
-                    if not tt_pub.is_configured():
+                    if not force and done_flags['tt']:
+                        item_report['tiktok'] = 'already_published'
+                    elif not tt_pub.is_configured():
                         item_report['tiktok'] = 'skipped_not_authenticated'
                     else:
                         try:
@@ -787,7 +1084,7 @@ def run_social_pipeline(
                             used_tt_mode = tt_res.get('mode', 'direct')
                             tt_pub_at = datetime.now().isoformat()
                             public_post_ids = tt_res.get('publicaly_available_post_id') or []
-                            social_handle_clean = settings.get('social', {}).get('handle', '@umfuturoproximonews').lstrip('@')
+                            social_handle_clean = social_cfg.get('handle', '@umfuturoproximonews').lstrip('@')
                             tt_public_url = (
                                 f"https://www.tiktok.com/@{social_handle_clean}/video/{public_post_ids[0]}"
                                 if public_post_ids
@@ -820,6 +1117,110 @@ def run_social_pipeline(
                         except Exception as tt_err:
                             logger.error("❌ Erro ao publicar no TikTok (%s): %s", s, tt_err)
                             item_report['tiktok_error'] = str(tt_err)
+                            summary['errors'] += 1
+
+                # --- 3. PUBLICAÇÃO YOUTUBE SHORTS ---
+                if want_yt:
+                    if not force and done_flags['yt']:
+                        item_report['youtube'] = 'already_published'
+                    elif not yt_pub.is_configured():
+                        item_report['youtube'] = 'skipped_not_authenticated'
+                    else:
+                        try:
+                            yt_res = yt_pub.publish_short(
+                                video_path=Path(manifest['reel_mp4']),
+                                title=manifest['script']['youtube_title'],
+                                description=manifest['script']['youtube_description'],
+                                tags=manifest['script'].get('youtube_tags'),
+                                privacy_status=eff_yt_privacy,
+                                post_comment=eff_yt_comment,
+                                comment_text=manifest['script']['youtube_comment'],
+                            )
+                            yt_url = yt_res.get('url', '')
+                            yt_privacy_actual = yt_res.get('privacy_status', eff_yt_privacy)
+                            yt_pub_at = datetime.now().isoformat()
+                            is_yt_private = yt_privacy_actual == 'private'
+                            hist_entry['youtube_status'] = 'private' if is_yt_private else 'published'
+                            hist_entry['youtube_video_id'] = yt_res.get('video_id', '')
+                            hist_entry['youtube_url'] = yt_url
+                            hist_entry['youtube_privacy'] = yt_privacy_actual
+                            hist_entry['youtube_comment_id'] = yt_res.get('comment_id') or ''
+                            hist_entry['youtube_published_at'] = yt_pub_at
+                            if sheets_tracker and sr:
+                                sheets_tracker.update_social_status(
+                                    sr,
+                                    yt_status='Privado' if is_yt_private else 'Sim',
+                                    yt_url=yt_url,
+                                )
+                            if _is_valid_http_url(yt_url) and not is_yt_private:
+                                sync_article_social_posts_to_supabase(
+                                    settings,
+                                    s,
+                                    {'youtube': {'url': yt_url, 'status': 'published', 'published_at': yt_pub_at}},
+                                )
+                            item_report['youtube'] = yt_url
+                            item_report['youtube_privacy'] = yt_privacy_actual
+                            item_report['youtube_locked_private'] = bool(yt_res.get('locked_private_by_audit'))
+                            item_report['youtube_comment_status'] = yt_res.get('comment_status', 'skipped')
+                            summary['published_youtube'] += 1
+                        except Exception as yt_err:
+                            logger.error("❌ Erro ao publicar no YouTube Shorts (%s): %s", s, yt_err)
+                            item_report['youtube_error'] = str(yt_err)
+                            summary['errors'] += 1
+
+                # --- 4. PUBLICAÇÃO X.COM (@umfuturoproximo) ---
+                if want_x:
+                    if not x_auto_publish:
+                        logger.info(
+                            "📝 X.com em modo documento manual (x_auto_publish=false). Post salvo em %s",
+                            X_MANUAL_DOC_PATH,
+                        )
+                        item_report['x'] = f"manual_doc:{X_MANUAL_DOC_PATH}"
+                    elif not force and done_flags['x']:
+                        item_report['x'] = 'already_published'
+                    elif not x_pub.is_configured():
+                        item_report['x'] = 'skipped_not_authenticated'
+                    else:
+                        try:
+                            if eff_x_link_mode == 'reply':
+                                x_main_text = manifest['script']['x_post_text_no_link']
+                                x_reply_text = manifest['script']['x_reply_text']
+                            else:
+                                x_main_text = manifest['script']['x_post_text']
+                                x_reply_text = None
+
+                            x_res = x_pub.publish_post(
+                                text=x_main_text,
+                                media_path=Path(manifest['reel_mp4']),
+                                fallback_image_path=Path(manifest['cover_jpg']),
+                                media_mode=eff_x_format,
+                                reply_text=x_reply_text,
+                            )
+                            x_url = x_res.get('url', '')
+                            x_pub_at = datetime.now().isoformat()
+                            hist_entry['x_status'] = 'published'
+                            hist_entry['x_tweet_id'] = x_res.get('tweet_id', '')
+                            hist_entry['x_url'] = x_url
+                            hist_entry['x_media_attached'] = x_res.get('media_attached', 'none')
+                            hist_entry['x_published_at'] = x_pub_at
+                            if x_res.get('username') and not x_tok.get('username'):
+                                update_platform_tokens('x', {'username': x_res['username']})
+                            if sheets_tracker and sr:
+                                sheets_tracker.update_social_status(sr, x_status='Sim', x_url=x_url)
+                            if _is_valid_http_url(x_url):
+                                sync_article_social_posts_to_supabase(
+                                    settings,
+                                    s,
+                                    {'x': {'url': x_url, 'status': 'published', 'published_at': x_pub_at}},
+                                )
+                            item_report['x'] = x_url
+                            item_report['x_media'] = x_res.get('media_attached', 'none')
+                            if x_res.get('reply_tweet_id'):
+                                item_report['x_reply_id'] = x_res['reply_tweet_id']
+                            summary['published_x'] += 1
+                        except Exception as x_err:
+                            logger.error("❌ Erro ao publicar no X.com (%s): %s", s, x_err)
+                            item_report['x_error'] = str(x_err)
                             summary['errors'] += 1
 
                 history[s] = hist_entry

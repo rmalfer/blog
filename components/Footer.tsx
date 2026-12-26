@@ -3,6 +3,40 @@
 import React from 'react';
 import Link from 'next/link';
 import { Bot, Mail, Globe, ArrowUpRight, Cpu } from 'lucide-react';
+import { SocialPlatformIcon } from './SocialPostBadges';
+import { SocialPlatform } from '@/lib/types';
+
+const SOCIAL_PROFILES: {
+  platform: SocialPlatform;
+  label: string;
+  href: string;
+  handle: string;
+}[] = [
+  {
+    platform: 'instagram',
+    label: 'Instagram',
+    href: 'https://www.instagram.com/umfuturoproximonews',
+    handle: '@umfuturoproximonews',
+  },
+  {
+    platform: 'tiktok',
+    label: 'TikTok',
+    href: 'https://www.tiktok.com/@umfuturoproximonews',
+    handle: '@umfuturoproximonews',
+  },
+  {
+    platform: 'youtube',
+    label: 'YouTube',
+    href: 'https://www.youtube.com/@umfuturoproximonewsletter',
+    handle: '@umfuturoproximonewsletter',
+  },
+  {
+    platform: 'x',
+    label: 'X',
+    href: 'https://x.com/umfuturoproximo',
+    handle: '@umfuturoproximo',
+  },
+];
 
 export function Footer() {
   return (
@@ -61,6 +95,26 @@ export function Footer() {
             <div className="pt-2 text-xs text-neutral-400">
               <span className="text-white font-semibold block">Autor & Editor-Chefe:</span>
               <span>Riccardo Malfer</span>
+            </div>
+            <div className="pt-2">
+              <span className="text-white font-bold text-xs uppercase tracking-widest block mb-3">
+                Siga nas Redes Sociais
+              </span>
+              <div className="flex items-center gap-2.5">
+                {SOCIAL_PROFILES.map((social) => (
+                  <a
+                    key={social.platform}
+                    href={social.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${social.label} (${social.handle})`}
+                    title={`${social.label}: ${social.handle}`}
+                    className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-emerald-400 hover:border-emerald-500/50 hover:bg-neutral-800 transition-all"
+                  >
+                    <SocialPlatformIcon platform={social.platform} className="w-4 h-4" />
+                  </a>
+                ))}
+              </div>
             </div>
           </div>
 

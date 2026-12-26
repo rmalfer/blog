@@ -35,8 +35,9 @@ export default async function SocialLinksBioPage() {
           Um Futuro<span className="text-emerald-500">.</span>Próximo
         </h1>
         <p className="text-neutral-400 text-xs sm:text-sm max-w-md mx-auto leading-relaxed">
-          Toque na notícia que você viu no <strong className="text-white">Instagram</strong> ou no{' '}
-          <strong className="text-white">TikTok</strong> para ler a reportagem completa.
+          Toque na notícia que você viu no <strong className="text-white">Instagram</strong>,{' '}
+          <strong className="text-white">TikTok</strong>, <strong className="text-white">YouTube Shorts</strong> ou{' '}
+          <strong className="text-white">X</strong> para ler a reportagem completa.
         </p>
 
         <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
@@ -63,6 +64,24 @@ export default async function SocialLinksBioPage() {
             className="inline-flex items-center gap-1 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 font-bold text-xs px-3.5 py-2.5 rounded-lg transition-colors"
           >
             <span>TikTok</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
+          </a>
+          <a
+            href="https://www.youtube.com/@umfuturoproximonewsletter"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 font-bold text-xs px-3.5 py-2.5 rounded-lg transition-colors"
+          >
+            <span>YouTube</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
+          </a>
+          <a
+            href="https://x.com/umfuturoproximo"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 font-bold text-xs px-3.5 py-2.5 rounded-lg transition-colors"
+          >
+            <span>X (@umfuturoproximo)</span>
             <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
           </a>
         </div>

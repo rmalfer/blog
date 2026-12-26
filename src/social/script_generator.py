@@ -1,6 +1,7 @@
 """
 Gerador de roteiros curtos (18-26s), manchetes de impacto, bullets de carrossel,
-legendas otimizadas com CTA para o portal e prompts para Google Flow via Ollama local.
+legendas otimizadas com CTA para o portal (Instagram, TikTok, YouTube Shorts e X)
+e prompts para Google Flow via Ollama local.
 """
 
 import json
@@ -165,6 +166,7 @@ class SocialScriptGenerator:
         bullets_block = "\n".join(f"▪ {b}" for b in bullets[:3])
         ig_tags = " ".join(hashtags[:8])
         tt_tags = " ".join(hashtags[:6])
+        yt_tags_str = " ".join(['#Shorts'] + hashtags[:6])
 
         instagram_caption = (
             f"🚨 {summary_hook}\n\n"
@@ -187,6 +189,55 @@ class SocialScriptGenerator:
         )
         if len(tiktok_caption) > 2000:
             tiktok_caption = tiktok_caption[:1995] + "..."
+
+        # --- YOUTUBE SHORTS (Título <= 100 chars + Descrição completa + 1º Comentário) ---
+        youtube_title = self._build_youtube_shorts_title(hook_headline, title)
+        youtube_description = (
+            f"{summary_hook}\n\n"
+            f"{summary_body}\n\n"
+            f"📌 Principais pontos desta notícia:\n"
+            f"{bullets_block}\n\n"
+            f"📰 Leia a reportagem completa e a análise técnica no portal Um Futuro Próximo:\n"
+            f"🔗 {article_url}\n"
+            f"🌐 Portal completo: {self.portal_base_url}\n"
+            f"📲 Todos os links das matérias: {self.portal_base_url}/links\n\n"
+            f"✍️ Edição e análise: Riccardo Malfer | Um Futuro Próximo\n"
+            f"🔔 Inscreva-se no canal para acompanhar diariamente Inteligência Artificial, "
+            f"Robôs Humanoides, Saúde & Biotec e Startups.\n\n"
+            f"{yt_tags_str}"
+        )
+        if len(youtube_description) > 4900:
+            youtube_description = youtube_description[:4895] + "..."
+
+        youtube_comment = (
+            f"📰 Sobre esta notícia: {summary_body}\n\n"
+            f"📌 Destaques:\n"
+            f"{bullets_block}\n\n"
+            f"👉 Leia a reportagem completa em: {article_url}\n"
+            f"🌐 Mais notícias no portal: {portal_domain}"
+        )
+        youtube_tags = ['Shorts', cat_name, 'Um Futuro Próximo', 'Tecnologia', 'Inovação'] + [
+            h.lstrip('#') for h in hashtags
+        ]
+
+        # --- X.COM (@umfuturoproximo — Post com link <= 280 chars + versão thread/reply) ---
+        x_tags = hashtags[:2]
+        x_post_text = self._build_x_post_inline(
+            hook=summary_hook,
+            summary=summary_body,
+            article_url=article_url,
+            tags=x_tags,
+        )
+        x_post_text_no_link = self._build_x_post_no_link(
+            hook=summary_hook,
+            summary=summary_body,
+            tags=x_tags,
+        )
+        x_reply_text = self._build_x_reply_link(
+            article_url=article_url,
+            portal_domain=portal_domain,
+            bullet=bullets[0] if bullets else '',
+        )
 
         flow_prompt = (
             ai_data.get('google_flow_prompt')
@@ -212,6 +263,13 @@ class SocialScriptGenerator:
             'bullets': bullets[:3],
             'instagram_caption': instagram_caption,
             'tiktok_caption': tiktok_caption,
+            'youtube_title': youtube_title,
+            'youtube_description': youtube_description,
+            'youtube_comment': youtube_comment,
+            'youtube_tags': youtube_tags,
+            'x_post_text': x_post_text,
+            'x_post_text_no_link': x_post_text_no_link,
+            'x_reply_text': x_reply_text,
             'hashtags': hashtags,
             'google_flow_prompt': flow_prompt,
         }
@@ -345,8 +403,9 @@ Retorne APENAS um objeto JSON válido com exatamente estas chaves:
             if short_s and short_s not in bullets:
                 bullets.append(short_s)
 
+        clean_hook = title if len(title) <= 74 else (title[:74].rsplit(' ', 1)[0].rstrip('.,;:- ') or title[:74])
         return {
-            'hook_headline': title[:74],
+            'hook_headline': clean_hook,
             'subheadline': f"Novo destaque em {category_name}",
             'narration_script': narration,
             'bullets': bullets[:3],
@@ -357,3 +416,116 @@ Retorne APENAS um objeto JSON válido com exatamente estas chaves:
                 f"Realistic lighting, gentle camera push-in, modern laboratory and engineering atmosphere, no text."
             ),
         }
+
+    @staticmethod
+    def _build_youtube_shorts_title(hook_headline: str, fallback_title: str) -> str:
+        """Monta título magnético para YouTube Shorts (<= 100 chars) terminando com #Shorts."""
+        base = re.sub(r'\s+', ' ', (hook_headline or fallback_title or '').strip())
+        base = re.sub(r'#shorts\b', '', base, flags=re.I).strip(' -|:')
+        suffix = ' #Shorts'
+        max_base = 100 - len(suffix)
+        if len(base) > max_base:
+            cut = base[:max_base].rsplit(' ', 1)[0].rstrip('.,;:- ')
+            base = cut or base[:max_base]
+        return f"{base}{suffix}"
+
+    @staticmethod
+    def _x_weighted_len(text: str) -> int:
+        """
+        Estima o comprimento ponderado aceito pelo X.com (limite 280):
+        - Qualquer URL http(s) conta exatamente 23 caracteres (encurtamento t.co).
+        - Caracteres fora do plano BMP (emojis) contam 2 caracteres.
+        """
+        urls = re.findall(r'https?://\S+', text or '')
+        without_urls = re.sub(r'https?://\S+', '', text or '')
+        total = len(urls) * 23
+        for ch in without_urls:
+            total += 2 if ord(ch) > 0xFFFF else 1
+        return total
+
+    @classmethod
+    def _truncate_for_x(cls, text: str, max_weight: int) -> str:
+        txt = re.sub(r'\s+', ' ', (text or '').strip())
+        if max_weight <= 0 or not txt:
+            return ''
+        if cls._x_weighted_len(txt) <= max_weight:
+            return txt
+        words = txt.split(' ')
+        acc = ''
+        for w in words:
+            cand = f"{acc} {w}".strip() if acc else w
+            if cls._x_weighted_len(cand + '...') > max_weight:
+                break
+            acc = cand
+        if not acc:
+            return txt[: max(1, max_weight - 3)].rstrip('.,;:- ') + '...'
+        return acc.rstrip('.,;:- ') + '...'
+
+    @classmethod
+    def _build_x_post_inline(
+        cls,
+        hook: str,
+        summary: str,
+        article_url: str,
+        tags: List[str],
+    ) -> str:
+        """Monta post do X.com (<= 274 weighted chars) com manchete, resumo conciso, link direto e hashtags."""
+        tags_line = " ".join(tags[:2]).strip()
+        footer = f"👉 Leia completo: {article_url}"
+        if tags_line:
+            footer += f"\n\n{tags_line}"
+
+        limit = 274  # margem segura abaixo de 280
+        footer_w = cls._x_weighted_len(footer)
+        clean_hook = re.sub(r'\s+', ' ', (hook or '').strip())
+        clean_summary = re.sub(r'\s+', ' ', (summary or '').strip())
+
+        # Tenta hook + resumo + footer
+        first_sentence = re.split(r'(?<=[.!?])\s+', clean_summary)[0].strip() if clean_summary else ''
+        if first_sentence and first_sentence.lower() not in clean_hook.lower():
+            candidate = f"🚨 {clean_hook}\n\n{first_sentence}\n\n{footer}"
+            if cls._x_weighted_len(candidate) <= limit:
+                return candidate
+            avail_for_summary = limit - cls._x_weighted_len(f"🚨 {clean_hook}\n\n\n\n{footer}")
+            if avail_for_summary >= 55:
+                short_sum = cls._truncate_for_x(first_sentence, avail_for_summary)
+                cand2 = f"🚨 {clean_hook}\n\n{short_sum}\n\n{footer}"
+                if cls._x_weighted_len(cand2) <= limit:
+                    return cand2
+
+        # Fallback: apenas hook + footer
+        avail_hook = limit - cls._x_weighted_len(f"🚨 \n\n{footer}")
+        short_hook = cls._truncate_for_x(clean_hook, avail_hook)
+        return f"🚨 {short_hook}\n\n{footer}"
+
+    @classmethod
+    def _build_x_post_no_link(cls, hook: str, summary: str, tags: List[str]) -> str:
+        """Monta post principal do X.com sem link externo (para uso com --x-link-mode reply)."""
+        tags_line = " ".join(tags[:2]).strip()
+        cta_line = "👇 Link completo da matéria na resposta abaixo."
+        footer = f"{cta_line}\n\n{tags_line}" if tags_line else cta_line
+        limit = 274
+        clean_hook = re.sub(r'\s+', ' ', (hook or '').strip())
+        clean_summary = re.sub(r'\s+', ' ', (summary or '').strip())
+        first_sentence = re.split(r'(?<=[.!?])\s+', clean_summary)[0].strip() if clean_summary else ''
+
+        if first_sentence and first_sentence.lower() not in clean_hook.lower():
+            avail = limit - cls._x_weighted_len(f"🚨 {clean_hook}\n\n\n\n{footer}")
+            if avail >= 50:
+                short_sum = cls._truncate_for_x(first_sentence, avail)
+                cand = f"🚨 {clean_hook}\n\n{short_sum}\n\n{footer}"
+                if cls._x_weighted_len(cand) <= limit:
+                    return cand
+
+        avail_hook = limit - cls._x_weighted_len(f"🚨 \n\n{footer}")
+        short_hook = cls._truncate_for_x(clean_hook, avail_hook)
+        return f"🚨 {short_hook}\n\n{footer}"
+
+    @classmethod
+    def _build_x_reply_link(cls, article_url: str, portal_domain: str, bullet: str = '') -> str:
+        """Monta resposta imediata da thread no X.com com link clicável para o portal."""
+        prefix = f"📌 {bullet}\n\n" if bullet else ''
+        candidate = f"{prefix}📰 Leia a reportagem completa e a análise técnica em {portal_domain}:\n🔗 {article_url}"
+        if cls._x_weighted_len(candidate) <= 274:
+            return candidate
+        return f"📰 Leia a reportagem completa em {portal_domain}:\n🔗 {article_url}"

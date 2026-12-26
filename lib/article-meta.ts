@@ -30,7 +30,7 @@ export const SOCIAL_PLATFORMS: SocialPlatformOption[] = [
     id: 'x',
     name: 'X (Twitter)',
     shortName: 'X',
-    placeholder: 'https://x.com/rmalfer/status/...',
+    placeholder: 'https://x.com/umfuturoproximo/status/...',
   },
   {
     id: 'linkedin',

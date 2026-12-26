@@ -963,7 +963,54 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
     integration_health['tiktok'] = tt_health
     integration_health['youtube'] = yt_health
 
-    social_posts = ig_posts + tt_posts + yt_posts
+    # 2b. X.com (@umfuturoproximo) — rastreio de publicação (sem consumo de créditos da API)
+    x_posts: List[Dict[str, Any]] = []
+    seen_x_urls = set()
+    for art in articles:
+        slug = art.get('slug') or ''
+        emb_s, _ = _extract_social_links(art.get('content') or '')
+        hist = social_history.get(slug) or {}
+        x_entry = emb_s.get('x') if isinstance(emb_s.get('x'), dict) else {}
+        x_url = (x_entry.get('url') or hist.get('x_url') or '').strip()
+        if x_url and x_url not in seen_x_urls:
+            seen_x_urls.add(x_url)
+            x_posts.append({
+                'id': hist.get('x_tweet_id') or f'x-{slug}',
+                'platform': 'x',
+                'source_origin': 'portal_local',
+                'slug': slug,
+                'title': (art.get('title') or slug)[:140],
+                'permalink': x_url,
+                'media_type': 'X_POST',
+                'published_at': x_entry.get('published_at') or hist.get('x_published_at') or art.get('published_at'),
+                'duration_seconds': None,
+                'views_count': 0,
+                'reach_count': 0,
+                'likes_count': 0,
+                'comments_count': 0,
+                'shares_count': 0,
+                'saves_count': 0,
+                'avg_watch_time_sec': 0.0,
+                'watch_through_pct': 0.0,
+                'rewatch_ratio': 0.0,
+                'shares_to_reach_pct': 0.0,
+                'saves_to_reach_pct': 0.0,
+                'engagement_rate_pct': 0.0,
+                'insights_available': False,
+                'repurpose_suggestion': 'Publicado no X (@umfuturoproximo) — métricas indisponíveis no plano sem créditos API.',
+            })
+
+    x_auto_pub = bool((settings.get('social') or {}).get('x_auto_publish', False)) if isinstance(settings, dict) else False
+    integration_health['x'] = {
+        'status': 'connected' if x_posts else 'partial',
+        'label': 'X.com (@umfuturoproximo)',
+        'detail': (
+            f"{len(x_posts)} post(s) rastreados no painel. "
+            + ("Publicação automática ativa." if x_auto_pub else "Modo documento manual (data/social/POSTS_X_MANUAL.md) — cole o link do X ao editar a matéria para marcar como postado.")
+        ),
+    }
+
+    social_posts = ig_posts + tt_posts + yt_posts + x_posts
     for sp in social_posts:
         if not sp.get('source_origin'):
             sp['source_origin'] = 'portal_local' if sp.get('slug') else 'externo_muse'
@@ -1008,7 +1055,8 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
 
         has_ig = bool(slug in ig_slugs or embedded_social.get('instagram') or hist.get('instagram_url'))
         has_tt = bool(slug in tt_slugs or embedded_social.get('tiktok') or hist.get('tiktok_status'))
-        has_yt = bool(slug in yt_slugs or yt_url or embedded_social.get('youtube'))
+        has_yt = bool(slug in yt_slugs or yt_url or embedded_social.get('youtube') or hist.get('youtube_url'))
+        has_x = bool(embedded_social.get('x') or hist.get('x_status') == 'published' or hist.get('x_url'))
 
         portal_metrics.append({
             'id': art.get('id'),
@@ -1029,6 +1077,7 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
             'has_instagram': has_ig,
             'has_tiktok': has_tt,
             'has_youtube': has_yt,
+            'has_x': has_x,
         })
 
     if views_to_patch:
@@ -1045,8 +1094,9 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
         'portal_adsense_ready_800w': sum(1 for a in portal_metrics if a['is_original'] and a['word_count'] >= 800),
         'portal_avg_word_count': avg_words,
         'portal_total_views': sum(a['views_count'] for a in portal_metrics),
-        'social_crossposted_articles': sum(1 for a in portal_metrics if a['has_instagram'] or a['has_tiktok'] or a['has_youtube']),
+        'social_crossposted_articles': sum(1 for a in portal_metrics if a['has_instagram'] or a['has_tiktok'] or a['has_youtube'] or a['has_x']),
         'social_unposted_published': sum(1 for a in published_articles if not (a['has_instagram'] or a['has_tiktok'])),
+        'x_tracked_posts': len(x_posts),
         'origin_comparison': origin_comparison,
         **ga4_summary,
         **gsc_summary,

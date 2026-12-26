@@ -77,7 +77,7 @@ export interface IntelligenceQualityAudit {
 
 export interface OwnSocialPostMetric {
   id: string;
-  platform: 'instagram' | 'tiktok' | 'youtube';
+  platform: 'instagram' | 'tiktok' | 'youtube' | 'x';
   source_origin?: 'portal_local' | 'externo_muse';
   slug?: string | null;
   title: string;
@@ -120,6 +120,7 @@ export interface OwnPortalArticleMetric {
   has_instagram: boolean;
   has_tiktok: boolean;
   has_youtube: boolean;
+  has_x?: boolean;
 }
 
 export interface IntelligenceTrendOpportunity {

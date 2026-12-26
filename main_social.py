@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CLI de Automação de Redes Sociais (@umfuturoproximonews — Instagram & TikTok)
+CLI de Automação de Redes Sociais (Instagram, TikTok, YouTube Shorts e X.com)
 Portal Um Futuro Próximo (https://umfuturoproximo.com.br)
 
 Exemplos de uso:
@@ -10,7 +10,11 @@ Exemplos de uso:
   python main_social.py flow-pack --max 3
   python main_social.py set-token --platform instagram --token "IGA..."
   python main_social.py auth --platform tiktok --client-key "..." --client-secret "..."
+  python main_social.py auth --platform youtube
+  python main_social.py auth --platform x --client-id "..." --client-secret "..."
+  python main_social.py set-token --platform x --api-key "..." --api-secret "..." --token "..." --token-secret "..."
   python main_social.py run --max 2
+  python main_social.py run --platforms youtube,x --max 2
 """
 
 import argparse
@@ -37,6 +41,7 @@ from src.social.oauth_helper import (
     load_social_tokens,
     run_instagram_oauth_flow,
     run_tiktok_oauth_flow,
+    run_x_oauth2_flow,
     update_platform_tokens,
 )
 from src.social.pipeline_social import (
@@ -47,6 +52,8 @@ from src.social.pipeline_social import (
 )
 from src.social.script_generator import SocialScriptGenerator
 from src.social.tiktok_publisher import TikTokPublisher
+from src.social.x_publisher import XPublisher
+from src.social.youtube_publisher import YouTubePublisher, run_youtube_oauth_flow
 
 
 def cmd_status(args):
@@ -128,6 +135,61 @@ def cmd_status(args):
         except Exception as e:
             print(f"   ❌ Token configurado, mas falhou na consulta: {e}")
 
+    # 5. YouTube Data API v3 (Shorts + Descrição + Comentário)
+    yt_pub = YouTubePublisher()
+    print("\n5. YouTube Data API v3 (YouTube Shorts):")
+    if not yt_pub.is_configured():
+        print("   ⚠️ Canal YouTube ainda não autenticado.")
+        print("      -> Ative 'YouTube Data API v3' no Google Cloud Console (mesmo projeto do client_secret.json)")
+        print("      -> Autentique com: python main_social.py auth --platform youtube")
+    else:
+        try:
+            yinfo = yt_pub.get_channel_info()
+            handle = yinfo.get('custom_url') or yinfo.get('title')
+            print(
+                f"   ✅ Conectado! {yinfo.get('title')} ({handle} | ID: {yinfo.get('channel_id')} | "
+                f"{yinfo.get('videos', 0)} vídeos)"
+            )
+        except Exception as e:
+            print(f"   ❌ Token YouTube encontrado, mas falhou na validação: {e}")
+
+    # 6. X.com API v2 (@umfuturoproximo)
+    x_tok = tokens.get('x', {})
+    x_pub = XPublisher(
+        client_id=x_tok.get('client_id', ''),
+        client_secret=x_tok.get('client_secret', ''),
+        access_token=x_tok.get('access_token', ''),
+        refresh_token=x_tok.get('refresh_token', ''),
+        expires_at=float(x_tok.get('expires_at') or 0.0),
+        api_key=x_tok.get('api_key', ''),
+        api_secret=x_tok.get('api_secret', ''),
+        access_token_1a=x_tok.get('access_token_1a', ''),
+        access_token_secret_1a=x_tok.get('access_token_secret_1a', ''),
+        username=x_tok.get('username') or social_cfg.get('x_handle', '@umfuturoproximo'),
+        on_token_refreshed=lambda updated: update_platform_tokens('x', updated),
+    )
+    x_auto_publish = bool(social_cfg.get('x_auto_publish', False))
+    print("\n6. X.com API v2 (@umfuturoproximo):")
+    if not x_auto_publish:
+        print("   ⏸️ Publicação automática via API DESLIGADA (x_auto_publish: false em config/settings.yaml).")
+        print("      -> Os posts prontos para copiar e colar são gerados automaticamente em: data/social/POSTS_X_MANUAL.md")
+    if not x_pub.is_configured():
+        print("   ⚠️ Credenciais do X.com ainda não configuradas.")
+        print("      -> OAuth 2.0 PKCE (recomendado): python main_social.py auth --platform x --client-id CLIENT_ID --client-secret CLIENT_SECRET")
+        print("      -> OAuth 1.0a (4 chaves):        python main_social.py set-token --platform x --api-key KEY --api-secret SECRET --token ACCESS_TOKEN --token-secret ACCESS_SECRET")
+    else:
+        try:
+            xinfo = x_pub.get_me()
+            if xinfo.get('username') and xinfo.get('username') != x_tok.get('username'):
+                update_platform_tokens('x', {'username': xinfo['username']})
+            mode_note = " | Modo: Documento Manual" if not x_auto_publish else ""
+            print(
+                f"   ✅ Autenticado! @{xinfo.get('username') or 'umfuturoproximo'} "
+                f"(Nome: {xinfo.get('name', '-')} | Auth: {x_pub.auth_mode().upper()}{mode_note})"
+            )
+        except Exception as e:
+            print(f"   ❌ Credenciais X.com configuradas ({x_pub.auth_mode().upper()}), mas falhou na validação: {e}")
+
     print("=" * 64 + "\n")
     return 0
 
@@ -155,11 +217,15 @@ def cmd_generate(args):
     )
 
     print("\n" + "=" * 64)
-    print(f"✅ PACOTES GERADOS: {summary['processed']} | ERROS: {summary['errors']}")
+    print(f"✅ PACOTES GERADOS (4 REDES): {summary['processed']} | ERROS: {summary['errors']}")
     for item in summary['items']:
         print(f"   • [{item.get('mode_used', 'erro')}] {item['title']}")
         if item.get('reel_mp4'):
-            print(f"     🎥 Vídeo 9:16: {item['reel_mp4']}")
+            print(f"     🎥 Vídeo 9:16 (IG/TikTok/Shorts/X): {item['reel_mp4']}")
+        if item.get('caption_youtube_file'):
+            print(f"     ▶️ Copy YouTube Shorts:             {item['caption_youtube_file']}")
+        if item.get('post_x_file'):
+            print(f"     𝕏  Copy X.com:                      {item['post_x_file']}")
         if item.get('error'):
             print(f"     ❌ Erro: {item['error']}")
     print("=" * 64 + "\n")
@@ -178,6 +244,10 @@ def cmd_run(args):
         platforms=args.platforms,
         ig_format=args.ig_format,
         tiktok_mode=args.tiktok_mode,
+        yt_privacy=args.yt_privacy or '',
+        yt_post_comment=False if args.yt_no_comment else None,
+        x_format=args.x_format or '',
+        x_link_mode=args.x_link_mode or '',
         video_override=args.video_url or args.video_file or '',
         voice=args.voice or '',
         tts_provider=args.tts_provider or '',
@@ -190,12 +260,14 @@ def cmd_run(args):
     )
 
     print("\n" + "=" * 64)
-    print("📊 RESUMO DA PUBLICAÇÃO SOCIAL (@umfuturoproximonews)")
+    print("📊 RESUMO DA PUBLICAÇÃO SOCIAL (4 REDES — UM FUTURO PRÓXIMO)")
     print("=" * 64)
-    print(f"   Matérias processadas:    {summary['processed']}")
-    print(f"   Publicadas no Instagram: {summary['published_instagram']}")
-    print(f"   Enviadas ao TikTok:      {summary['published_tiktok']}")
-    print(f"   Erros:                   {summary['errors']}")
+    print(f"   Matérias processadas:     {summary['processed']}")
+    print(f"   Publicadas no Instagram:  {summary['published_instagram']}")
+    print(f"   Enviadas ao TikTok:       {summary['published_tiktok']}")
+    print(f"   Publicadas no YouTube:    {summary['published_youtube']}")
+    print(f"   Publicadas no X.com:      {summary['published_x']}")
+    print(f"   Erros:                    {summary['errors']}")
     for item in summary['items']:
         print(f"\n   📝 {item['title']} [{item.get('mode_used', '-')}]")
         if item.get('reel_mp4'):
@@ -219,6 +291,25 @@ def cmd_run(args):
                     pass
         if item.get('tiktok_error'):
             print(f"      ⚠️ TT Erro:   {item['tiktok_error']}")
+        if item.get('youtube'):
+            yt_extra = f" | privacidade={item.get('youtube_privacy', '-')}" if item.get('youtube_privacy') else ""
+            cmt_extra = f" | comentário={item.get('youtube_comment_status', '-')}" if item.get('youtube_comment_status') else ""
+            print(f"      ▶️ YouTube:   {item['youtube']}{yt_extra}{cmt_extra}")
+            if item.get('youtube_locked_private'):
+                print("      ⚠️ Aviso YouTube: projeto Google Cloud não auditado travou o Short como PRIVADO.")
+                print("         -> Altere para Público em 1 clique no YouTube Studio (studio.youtube.com).")
+        if item.get('youtube_error'):
+            print(f"      ⚠️ YT Erro:   {item['youtube_error']}")
+        if item.get('x'):
+            if str(item['x']).startswith('manual_doc:'):
+                doc_p = str(item['x']).split('manual_doc:', 1)[1]
+                print(f"      𝕏  X.com:     📝 Salvo para postagem manual em {doc_p}")
+            else:
+                x_extra = f" | mídia={item.get('x_media', '-')}" if item.get('x_media') else ""
+                rep_extra = f" | reply={item.get('x_reply_id')}" if item.get('x_reply_id') else ""
+                print(f"      𝕏  X.com:     {item['x']}{x_extra}{rep_extra}")
+        if item.get('x_error'):
+            print(f"      ⚠️ X Erro:    {item['x_error']}")
     print("=" * 64 + "\n")
     return 0 if summary['errors'] == 0 else 1
 
@@ -288,6 +379,51 @@ def cmd_set_token(args):
         update_platform_tokens('tiktok', payload)
         print("\n✅ Credenciais TikTok salvas em data/social_tokens.json!\n")
         return 0
+
+    if args.platform == 'x':
+        payload = {}
+        if args.api_key:
+            payload['api_key'] = args.api_key.strip()
+        if args.api_secret:
+            payload['api_secret'] = args.api_secret.strip()
+        if args.token_secret:
+            if args.token:
+                payload['access_token_1a'] = args.token.strip()
+            payload['access_token_secret_1a'] = args.token_secret.strip()
+        else:
+            if args.token:
+                payload['access_token'] = args.token.strip()
+        if args.refresh_token:
+            payload['refresh_token'] = args.refresh_token.strip()
+        if args.client_id:
+            payload['client_id'] = args.client_id.strip()
+        if args.client_secret:
+            payload['client_secret'] = args.client_secret.strip()
+        if args.username:
+            payload['username'] = args.username.strip().lstrip('@')
+        update_platform_tokens('x', payload)
+
+        saved_x = load_social_tokens().get('x', {})
+        x_pub = XPublisher(
+            client_id=saved_x.get('client_id', ''),
+            client_secret=saved_x.get('client_secret', ''),
+            access_token=saved_x.get('access_token', ''),
+            refresh_token=saved_x.get('refresh_token', ''),
+            expires_at=float(saved_x.get('expires_at') or 0.0),
+            api_key=saved_x.get('api_key', ''),
+            api_secret=saved_x.get('api_secret', ''),
+            access_token_1a=saved_x.get('access_token_1a', ''),
+            access_token_secret_1a=saved_x.get('access_token_secret_1a', ''),
+            username=saved_x.get('username', ''),
+        )
+        try:
+            me = x_pub.get_me()
+            if me.get('username'):
+                update_platform_tokens('x', {'username': me['username'], 'user_id': me.get('id', '')})
+            print(f"\n✅ Credenciais X.com validadas e salvas! Conta: @{me.get('username')} (Auth: {x_pub.auth_mode().upper()})\n")
+        except Exception as e:
+            print(f"\n⚠️ Credenciais X.com salvas em data/social_tokens.json, porém a validação retornou: {e}\n")
+        return 0
     return 1
 
 
@@ -316,6 +452,27 @@ def cmd_auth(args):
             manual_code=args.code,
         )
         print(f"\n✅ Instagram autenticado com sucesso! IG User ID: {saved.get('ig_user_id')}\n")
+        return 0
+
+    if args.platform == 'youtube':
+        info = run_youtube_oauth_flow()
+        if info.get('channel_id'):
+            print(f"\n✅ YouTube autenticado com sucesso! Canal: {info.get('title')} ({info.get('custom_url') or info.get('channel_id')})\n")
+        else:
+            print(f"\n✅ Token YouTube salvo em {info.get('token_file')}! (Aviso na leitura do canal: {info.get('warning', '-')})\n")
+        return 0
+
+    if args.platform == 'x':
+        x_cfg = tokens.get('x', {})
+        cid = args.client_id or x_cfg.get('client_id') or input("X.com OAuth 2.0 Client ID: ").strip()
+        csec = args.client_secret or x_cfg.get('client_secret') or input("X.com OAuth 2.0 Client Secret (enter se Public Client): ").strip()
+        saved = run_x_oauth2_flow(
+            client_id=cid,
+            client_secret=csec,
+            redirect_uri=args.redirect_uri or 'http://127.0.0.1:9876/callback/',
+            manual_code=args.code,
+        )
+        print(f"\n✅ X.com autenticado com sucesso! Conta: @{saved.get('username') or 'umfuturoproximo'}\n")
         return 0
     return 1
 
@@ -374,17 +531,17 @@ def cmd_sync_site(args):
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Automação de Vídeos Curtos & Posts para @umfuturoproximonews (Instagram e TikTok)'
+        description='Automação de Vídeos Curtos & Posts nas 4 redes: Instagram, TikTok, YouTube Shorts e X.com'
     )
     sub = parser.add_subparsers(dest='command')
 
     # status
-    p_status = sub.add_parser('status', help='Verifica status das APIs (Meta, TikTok), FFmpeg, Edge-TTS e Ollama')
+    p_status = sub.add_parser('status', help='Verifica status das APIs (Meta, TikTok, YouTube, X), FFmpeg, Voz e Ollama')
     p_status.add_argument('--config', default=None)
     p_status.set_defaults(func=cmd_status)
 
     # generate (preview local)
-    p_gen = sub.add_parser('generate', help='Gera vídeos 9:16, carrossel 4:5 e legendas localmente sem publicar')
+    p_gen = sub.add_parser('generate', help='Gera vídeos 9:16, carrossel 4:5 e legendas das 4 redes localmente sem publicar')
     p_gen.add_argument('--slug', default=None, help='Slug específico da notícia')
     p_gen.add_argument('--max', type=int, default=2, help='Quantidade de notícias para gerar (padrão: 2)')
     p_gen.add_argument('--mode', choices=['auto', 'clip', 'reel', 'flow'], default='auto')
@@ -400,13 +557,21 @@ def main():
     p_gen.set_defaults(func=cmd_generate)
 
     # run (geração + upload oficial via API)
-    p_run = sub.add_parser('run', help='Gera os ativos e publica via API no Instagram e TikTok')
+    p_run = sub.add_parser('run', help='Gera os ativos e publica via API no Instagram, TikTok, YouTube Shorts e X.com')
     p_run.add_argument('--slug', default=None)
     p_run.add_argument('--max', type=int, default=2)
     p_run.add_argument('--mode', choices=['auto', 'clip', 'reel', 'flow'], default='auto')
-    p_run.add_argument('--platforms', choices=['all', 'instagram', 'tiktok'], default='all')
+    p_run.add_argument(
+        '--platforms',
+        default='all',
+        help='Redes destino: all, instagram, tiktok, youtube, x ou lista separada por vírgula (ex.: youtube,x)',
+    )
     p_run.add_argument('--ig-format', choices=['reel', 'carousel', 'both'], default='reel')
     p_run.add_argument('--tiktok-mode', choices=['auto', 'direct', 'inbox'], default='auto')
+    p_run.add_argument('--yt-privacy', choices=['public', 'unlisted', 'private'], default=None, help='Privacidade do YouTube Short (padrão: public)')
+    p_run.add_argument('--yt-no-comment', action='store_true', help='Não postar o 1º comentário automático no YouTube Short')
+    p_run.add_argument('--x-format', choices=['video', 'image', 'text'], default=None, help='Formato no X.com: video (padrão), image ou text')
+    p_run.add_argument('--x-link-mode', choices=['inline', 'reply'], default=None, help='Link do portal no X.com: inline (no post principal) ou reply (na resposta)')
     p_run.add_argument('--video-url', default=None)
     p_run.add_argument('--video-file', default=None)
     p_run.add_argument('--voice', default=None)
@@ -439,19 +604,25 @@ def main():
 
     # set-token
     p_tok = sub.add_parser('set-token', help='Salva token/credenciais diretamente em data/social_tokens.json')
-    p_tok.add_argument('--platform', choices=['instagram', 'tiktok'], required=True)
+    p_tok.add_argument('--platform', choices=['instagram', 'tiktok', 'x'], required=True)
     p_tok.add_argument('--token', default='')
+    p_tok.add_argument('--token-secret', default='', help='OAuth 1.0a Access Token Secret (para X.com)')
     p_tok.add_argument('--refresh-token', default='')
     p_tok.add_argument('--ig-user-id', default='')
     p_tok.add_argument('--app-id', default='')
     p_tok.add_argument('--app-secret', default='')
+    p_tok.add_argument('--client-id', default='', help='OAuth 2.0 Client ID (para X.com)')
     p_tok.add_argument('--client-key', default='')
     p_tok.add_argument('--client-secret', default='')
+    p_tok.add_argument('--api-key', default='', help='OAuth 1.0a API Key / Consumer Key (para X.com)')
+    p_tok.add_argument('--api-secret', default='', help='OAuth 1.0a API Key Secret / Consumer Secret (para X.com)')
+    p_tok.add_argument('--username', default='', help='Handle da conta (ex.: umfuturoproximo)')
     p_tok.set_defaults(func=cmd_set_token)
 
     # auth
-    p_auth = sub.add_parser('auth', help='Executa fluxo OAuth2 no navegador para Instagram ou TikTok')
-    p_auth.add_argument('--platform', choices=['instagram', 'tiktok'], required=True)
+    p_auth = sub.add_parser('auth', help='Executa fluxo OAuth2 no navegador para Instagram, TikTok, YouTube ou X.com')
+    p_auth.add_argument('--platform', choices=['instagram', 'tiktok', 'youtube', 'x'], required=True)
+    p_auth.add_argument('--client-id', default='')
     p_auth.add_argument('--client-key', default='')
     p_auth.add_argument('--client-secret', default='')
     p_auth.add_argument('--app-id', default='')

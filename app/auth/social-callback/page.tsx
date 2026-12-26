@@ -55,7 +55,7 @@ function CallbackContent() {
           <>
             <h1 className="text-2xl font-black text-white">Endpoint OAuth Ativo</h1>
             <p className="text-sm text-neutral-400">
-              Esta URL está configurada para receber redirecionamentos OAuth 2.0 das integrações oficiais Meta e TikTok da conta <strong>@umfuturoproximonews</strong>.
+              Esta URL está configurada para receber redirecionamentos OAuth 2.0 das integrações oficiais Meta, TikTok e X.com do portal <strong>Um Futuro Próximo</strong>.
             </p>
           </>
         )}

@@ -36,6 +36,7 @@ if sys.platform == 'win32':
 from src.pipeline_supabase import load_settings, setup_logging
 from src.social.google_flow import export_google_flow_pack
 from src.social.instagram_publisher import InstagramPublisher
+from src.social.instagram_sync import sync_external_instagram_reels
 from src.social.media_builder import resolve_article_image
 from src.social.oauth_helper import (
     load_social_tokens,
@@ -529,6 +530,62 @@ def cmd_sync_site(args):
     return 0 if res['failed'] == 0 else 1
 
 
+def cmd_sync_instagram(args):
+    settings = load_settings(args.config)
+    setup_logging(settings)
+    mode_label = "DRY-RUN (PREVIEW)" if args.dry_run else "CROSS-POST AUTOMÁTICO"
+    print(f"\n🔄 DETECTANDO VÍDEOS EXTERNOS (MUSE) NO INSTAGRAM — {mode_label}...\n")
+    res = sync_external_instagram_reels(
+        settings_path=args.config,
+        platforms=args.platforms,
+        max_items=args.max,
+        limit_scan=args.scan_limit,
+        tiktok_mode=args.tiktok_mode,
+        yt_privacy=args.yt_privacy or '',
+        yt_post_comment=False if args.yt_no_comment else None,
+        only_url=args.url,
+        dry_run=args.dry_run,
+        force=args.force,
+    )
+
+    print("=" * 68)
+    print(
+        f"📲 Reels analisados: {res['scanned_reels']} | "
+        f"Portal ignorados: {res['skipped_portal']} | "
+        f"Externos (Muse): {res['external_detected']} | "
+        f"Já em dia: {res['skipped_up_to_date']}"
+    )
+    print(
+        f"🚀 Processados: {res['processed']} | "
+        f"TikTok: {res['published_tiktok']} | "
+        f"YouTube Shorts: {res['published_youtube']} | "
+        f"Erros: {res['errors']}"
+    )
+    for item in res['items']:
+        print(f"\n   • [{item['slug']}] {item['title']}")
+        print(f"     📸 Instagram: {item['instagram_url']}")
+        if args.dry_run:
+            dests = []
+            if item.get('needs_tiktok'):
+                dests.append('TikTok')
+            if item.get('needs_youtube'):
+                dests.append('YouTube Shorts')
+            print(f"     🎯 Pendente para: {', '.join(dests)} | MP4 disponível via API: {'✅' if item.get('has_media_url') else '❌'}")
+            if item.get('yt_title'):
+                print(f"     ▶️ Título Shorts: {item['yt_title']}")
+        else:
+            if item.get('tiktok'):
+                print(f"     🎵 TikTok:   {item['tiktok']}")
+            if item.get('youtube'):
+                print(f"     ▶️ YouTube:  {item['youtube']}")
+            if item.get('error'):
+                print(f"     ❌ Erro:     {item['error']}")
+    if not res['items']:
+        print("\n   ✅ Nenhum vídeo externo/Muse pendente para publicar.")
+    print("=" * 68 + "\n")
+    return 0 if res['errors'] == 0 else 1
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='Automação de Vídeos Curtos & Posts nas 4 redes: Instagram, TikTok, YouTube Shorts e X.com'
@@ -635,6 +692,23 @@ def main():
     p_sync = sub.add_parser('sync-site', help='Sincroniza social_history.json com os artigos do site no Supabase')
     p_sync.add_argument('--config', default=None)
     p_sync.set_defaults(func=cmd_sync_site)
+
+    # sync-instagram (cross-post automático de vídeos externos/Muse do Instagram -> TikTok e YouTube Shorts)
+    p_ig_sync = sub.add_parser(
+        'sync-instagram',
+        help='Detecta vídeos externos (Muse) publicados no Instagram e sobe automaticamente no TikTok e YouTube Shorts',
+    )
+    p_ig_sync.add_argument('--platforms', default='tiktok,youtube', help='Redes destino: tiktok,youtube (padrão) ou apenas uma')
+    p_ig_sync.add_argument('--max', type=int, default=5, help='Máximo de vídeos externos para processar por execução (padrão: 5)')
+    p_ig_sync.add_argument('--scan-limit', type=int, default=25, help='Quantos Reels recentes inspecionar no Instagram (padrão: 25)')
+    p_ig_sync.add_argument('--tiktok-mode', choices=['auto', 'direct', 'inbox'], default='auto')
+    p_ig_sync.add_argument('--yt-privacy', choices=['public', 'unlisted', 'private'], default=None)
+    p_ig_sync.add_argument('--yt-no-comment', action='store_true', help='Não postar 1º comentário automático no YouTube')
+    p_ig_sync.add_argument('--url', default=None, help='Filtrar por uma URL específica do Instagram (ex.: https://www.instagram.com/p/Dhazn-evSL4/)')
+    p_ig_sync.add_argument('--dry-run', action='store_true', help='Apenas detecta e lista os pendentes sem baixar nem publicar')
+    p_ig_sync.add_argument('--force', action='store_true', help='Reprocessa mesmo se já marcado no histórico')
+    p_ig_sync.add_argument('--config', default=None)
+    p_ig_sync.set_defaults(func=cmd_sync_instagram)
 
     args = parser.parse_args()
     if not args.command:

@@ -241,6 +241,16 @@ def collect_search_console_metrics(
     }
 
 
+def _resolve_source_origin(slug: Optional[str], social_history: Dict[str, Any]) -> str:
+    """Classifica corretamente posts como `portal_local` vs `externo_muse`, mesmo após salvos em social_history.json."""
+    if not slug:
+        return 'externo_muse'
+    hist = (social_history or {}).get(slug) or {}
+    if hist.get('source_origin') == 'externo_muse' or str(slug).startswith('muse-'):
+        return 'externo_muse'
+    return 'portal_local'
+
+
 def _match_slug_from_social(
     permalink: str,
     caption: str,
@@ -426,7 +436,7 @@ def collect_instagram_metrics(
             post_obj = {
                 'id': mid,
                 'platform': 'instagram',
-                'source_origin': 'portal_local' if slug else 'externo_muse',
+                'source_origin': _resolve_source_origin(slug, social_history),
                 'slug': slug,
                 'title': title_line[:140],
                 'permalink': permalink,
@@ -595,7 +605,7 @@ def collect_tiktok_metrics(
                     posts.append({
                         'id': vid_id or f'tt-{len(posts)}',
                         'platform': 'tiktok',
-                        'source_origin': 'portal_local' if matched_slug else 'externo_muse',
+                        'source_origin': _resolve_source_origin(matched_slug, social_history),
                         'slug': matched_slug,
                         'title': tt_title,
                         'permalink': permalink,
@@ -637,7 +647,7 @@ def collect_tiktok_metrics(
                     posts.append({
                         'id': h.get('tiktok_publish_id') or f'tt-{slug}',
                         'platform': 'tiktok',
-                        'source_origin': 'portal_local',
+                        'source_origin': _resolve_source_origin(slug, social_history),
                         'slug': slug,
                         'title': h.get('title') or slug,
                         'permalink': f'https://www.tiktok.com/@{handle}',
@@ -688,6 +698,7 @@ def collect_tiktok_metrics(
 def collect_youtube_metrics(
     channel_url: str,
     articles: List[Dict[str, Any]],
+    social_history: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any]]:
     """Coleta vídeos e Shorts do canal próprio do YouTube via yt-dlp local (zero API key / zero tokens)."""
     clean_base = (channel_url or '').strip().rstrip('/')
@@ -769,16 +780,23 @@ def collect_youtube_metrics(
 
                 er = round(((likes + cmts) / views) * 100, 2) if views > 0 else 0.0
                 matched_slug = None
-                for a in articles:
-                    if vid_id and vid_id in (a.get('content') or ''):
-                        matched_slug = a.get('slug')
+                for h_slug, h_val in (social_history or {}).items():
+                    if isinstance(h_val, dict) and vid_id and (
+                        h_val.get('youtube_video_id') == vid_id or vid_id in (h_val.get('youtube_url') or '')
+                    ):
+                        matched_slug = h_slug
                         break
+                if not matched_slug:
+                    for a in articles:
+                        if vid_id and vid_id in (a.get('content') or ''):
+                            matched_slug = a.get('slug')
+                            break
 
                 is_short = tab == 'shorts' or (dur is not None and dur <= 65)
                 posts.append({
                     'id': vid_id,
                     'platform': 'youtube',
-                    'source_origin': 'portal_local' if matched_slug else 'externo_muse',
+                    'source_origin': _resolve_source_origin(matched_slug, social_history),
                     'slug': matched_slug,
                     'title': title[:140],
                     'permalink': vid_url,
@@ -940,7 +958,7 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
     ig_posts, ig_summary, ig_health = collect_instagram_metrics(articles, social_history)
     tt_posts, tt_summary, tt_health = collect_tiktok_metrics(social_history, articles=articles)
     yt_channel_url = str(intel_cfg.get('youtube_channel_url') or 'https://www.youtube.com/@umfuturoproximonewsletter').strip()
-    yt_posts, yt_summary, yt_health = collect_youtube_metrics(yt_channel_url, articles)
+    yt_posts, yt_summary, yt_health = collect_youtube_metrics(yt_channel_url, articles, social_history)
 
     # Garante que se o yt-dlp sofrer rate-limit temporário no TikTok, preserva métricas públicas já coletadas no cache
     prev_state = store.load_state()
@@ -1013,7 +1031,7 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
     social_posts = ig_posts + tt_posts + yt_posts + x_posts
     for sp in social_posts:
         if not sp.get('source_origin'):
-            sp['source_origin'] = 'portal_local' if sp.get('slug') else 'externo_muse'
+            sp['source_origin'] = _resolve_source_origin(sp.get('slug'), social_history)
 
     local_sp = [p for p in social_posts if p.get('source_origin') == 'portal_local']
     ext_sp = [p for p in social_posts if p.get('source_origin') == 'externo_muse']

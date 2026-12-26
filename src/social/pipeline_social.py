@@ -183,7 +183,10 @@ def _rebuild_consolidated_x_manual_doc(queue: Dict[str, Any], x_handle: str = '@
         slug = item['slug']
         hist = history.get(slug, {})
         x_url = hist.get('x_url') or ''
-        status_badge = f"✅ Publicado ({x_url})" if hist.get('x_status') == 'published' and x_url else "🕒 Pendente no X"
+        if hist.get('x_status') == 'published':
+            status_badge = f"✅ Publicado ({x_url})" if x_url else "✅ Publicado no X (manual)"
+        else:
+            status_badge = "🕒 Pendente no X"
 
         lines += [
             f"## {idx}. {item['title']}",

@@ -12,6 +12,7 @@ const NAV_LINKS = [
   { label: 'Saúde & Biotec', href: '/categoria/saude-biotec', isSpecial: false },
   { label: 'Startups & Futuro', href: '/categoria/startups-futuro', isSpecial: false },
   { label: 'Especial', href: '/categoria/especial', isSpecial: true },
+  { label: 'Podcast', href: '/podcast', isSpecial: false },
 ];
 
 export function Header() {

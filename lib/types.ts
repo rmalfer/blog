@@ -8,6 +8,14 @@ export interface SocialPostEntry {
 
 export type SocialPostsMap = Partial<Record<SocialPlatform, SocialPostEntry>>;
 
+export interface ArticleAudioMeta {
+  url: string;
+  duration_sec?: number | null;
+  bytes?: number | null;
+  voice?: string | null;
+  generated_at?: string | null;
+}
+
 export interface Article {
   id: string;
   title: string;
@@ -21,6 +29,8 @@ export interface Article {
   categories?: string[];
   youtube_url?: string | null;
   social_posts?: SocialPostsMap;
+  audio_url?: string | null;
+  audio_meta?: ArticleAudioMeta | null;
   image_url: string | null;
   source_url: string | null;
   author_name: string;

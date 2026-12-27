@@ -20,6 +20,7 @@ import {
 } from '@/lib/seo';
 import { ShareButtons } from '@/components/ShareButtons';
 import { SocialPostBadges } from '@/components/SocialPostBadges';
+import { ArticleAudioPlayer } from '@/components/ArticleAudioPlayer';
 import { AdSenseSlot } from '@/components/AdSenseSlot';
 import { Sidebar } from '@/components/Sidebar';
 import { ArticleCard } from '@/components/ArticleCard';
@@ -207,6 +208,17 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     };
   }
 
+  if (article.audio_url) {
+    jsonLdArticle.audio = {
+      '@type': 'AudioObject',
+      name: `Narração: ${article.title}`,
+      description: leadSubtitle,
+      contentUrl: article.audio_url,
+      encodingFormat: 'audio/mpeg',
+      inLanguage: 'pt-BR',
+    };
+  }
+
   const jsonLdBreadcrumb = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -338,6 +350,16 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
             {/* Também publicada nas Redes Sociais */}
             <SocialPostBadges article={article} variant="article" />
+
+            {/* Player de Áudio da Matéria (Voz Clonada Riccardo Malfer via Cloudflare R2) */}
+            {article.audio_url && (
+              <ArticleAudioPlayer
+                audioUrl={article.audio_url}
+                durationSec={article.audio_meta?.duration_sec}
+                voiceLabel={article.audio_meta?.voice || article.author_name || 'Riccardo Malfer'}
+                articleTitle={article.title}
+              />
+            )}
           </div>
 
           {/* Featured Image (exibida quando não há vídeo ou quando a capa é distinta do thumbnail do vídeo) */}

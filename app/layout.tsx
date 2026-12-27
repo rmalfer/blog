@@ -14,6 +14,12 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   alternates: {
     canonical: siteUrl,
+    types: {
+      'application/rss+xml': [
+        { url: `${siteUrl}/feed.xml`, title: 'Um Futuro Próximo — Feed RSS de Notícias' },
+        { url: `${siteUrl}/podcast/feed.xml`, title: 'Um Futuro Próximo — Podcast Oficial' },
+      ],
+    },
   },
   title: {
     default: 'Um Futuro Próximo | Notícias de Inteligência Artificial e Robôs Humanoides',

@@ -11,8 +11,10 @@ data/token.json
 data/token_analytics.json
 data/token_youtube.json
 data/social_tokens.json
+data/r2_credentials.json
 data/social/
 data/intelligence/
+data/podcast/
 *.env
 .env
 

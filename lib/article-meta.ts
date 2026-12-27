@@ -1,4 +1,10 @@
-import { Article, SocialPlatform, SocialPostEntry, SocialPostsMap } from './types';
+import {
+  Article,
+  ArticleAudioMeta,
+  SocialPlatform,
+  SocialPostEntry,
+  SocialPostsMap,
+} from './types';
 
 export interface SocialPlatformOption {
   id: SocialPlatform;
@@ -248,6 +254,36 @@ export function getYouTubeThumbnailUrl(url: string | null | undefined): string |
 const UFP_CAT_REGEX = /<!--\s*ufp-cat:([a-z0-9-]+)\s*-->\s*/gi;
 const UFP_YOUTUBE_REGEX = /<!--\s*ufp-youtube:([^\s]+?)\s*-->\s*/gi;
 const UFP_SOCIAL_REGEX = /<!--\s*ufp-social:(\{[\s\S]*?\})\s*-->\s*/gi;
+const UFP_AUDIO_REGEX = /<!--\s*ufp-audio:(\{[\s\S]*?\})\s*-->\s*/gi;
+
+export function sanitizeAudioMeta(input: unknown): ArticleAudioMeta | null {
+  if (!input || typeof input !== 'object') return null;
+  const obj = input as Record<string, unknown>;
+  const rawUrl = typeof obj.url === 'string' ? obj.url.trim() : '';
+  if (!isValidHttpUrl(rawUrl)) return null;
+
+  const durationSec =
+    typeof obj.duration_sec === 'number' && Number.isFinite(obj.duration_sec) && obj.duration_sec > 0
+      ? Math.round(obj.duration_sec)
+      : null;
+  const bytes =
+    typeof obj.bytes === 'number' && Number.isFinite(obj.bytes) && obj.bytes > 0
+      ? Math.round(obj.bytes)
+      : null;
+  const voice =
+    typeof obj.voice === 'string' && obj.voice.trim() ? obj.voice.trim() : null;
+  const generatedAt =
+    typeof obj.generated_at === 'string' && obj.generated_at.trim()
+      ? obj.generated_at.trim()
+      : null;
+
+  const clean: ArticleAudioMeta = { url: rawUrl };
+  if (durationSec) clean.duration_sec = durationSec;
+  if (bytes) clean.bytes = bytes;
+  if (voice) clean.voice = voice;
+  if (generatedAt) clean.generated_at = generatedAt;
+  return clean;
+}
 
 export interface ParsedArticleMeta {
   cleanContent: string;
@@ -255,11 +291,12 @@ export interface ParsedArticleMeta {
   allCategories: string[];
   youtubeUrl: string | null;
   socialPosts: SocialPostsMap;
+  audioMeta: ArticleAudioMeta | null;
 }
 
 /**
- * Extrai categorias adicionais, URL de vídeo do YouTube e marcações de redes sociais
- * armazenadas como comentários de metadados HTML invisíveis no conteúdo do artigo.
+ * Extrai categorias adicionais, URL de vídeo do YouTube, marcações de redes sociais e áudio narrado
+ * armazenados como comentários de metadados HTML invisíveis no conteúdo do artigo.
  */
 export function parseArticleMeta(
   rawContent: string,
@@ -269,6 +306,7 @@ export function parseArticleMeta(
   const extraCats: string[] = [];
   let youtubeUrl: string | null = null;
   let socialPosts: SocialPostsMap = {};
+  let audioMeta: ArticleAudioMeta | null = null;
 
   let match: RegExpExecArray | null;
   UFP_CAT_REGEX.lastIndex = 0;
@@ -297,10 +335,21 @@ export function parseArticleMeta(
     }
   }
 
+  UFP_AUDIO_REGEX.lastIndex = 0;
+  while ((match = UFP_AUDIO_REGEX.exec(content)) !== null) {
+    try {
+      const parsedAudio = sanitizeAudioMeta(JSON.parse(match[1]));
+      if (parsedAudio) audioMeta = parsedAudio;
+    } catch {
+      // Ignora JSON malformado
+    }
+  }
+
   const cleanContent = content
     .replace(UFP_CAT_REGEX, '')
     .replace(UFP_YOUTUBE_REGEX, '')
     .replace(UFP_SOCIAL_REGEX, '')
+    .replace(UFP_AUDIO_REGEX, '')
     .trimStart();
 
   const allCategories: string[] = [];
@@ -319,11 +368,12 @@ export function parseArticleMeta(
     allCategories,
     youtubeUrl,
     socialPosts,
+    audioMeta,
   };
 }
 
 /**
- * Serializa categorias adicionais, URL do YouTube e links de redes sociais como comentários HTML no topo do conteúdo.
+ * Serializa categorias adicionais, URL do YouTube, links de redes sociais e áudio narrado como comentários HTML no topo do conteúdo.
  * Formato compatível com consultas PostgREST: `content.ilike.%ufp-cat:SLUG %`.
  */
 export function embedArticleMeta(
@@ -333,6 +383,7 @@ export function embedArticleMeta(
     additionalCategories?: string[];
     youtubeUrl?: string | null;
     socialPosts?: SocialPostsMap | null;
+    audioMeta?: ArticleAudioMeta | null;
   }
 ): string {
   const { cleanContent } = parseArticleMeta(rawContent, options.primaryCategorySlug);
@@ -361,6 +412,12 @@ export function embedArticleMeta(
     metaLines.push(`<!-- ufp-social:${serialized} -->`);
   }
 
+  const cleanAudio = sanitizeAudioMeta(options.audioMeta);
+  if (cleanAudio) {
+    const serializedAudio = JSON.stringify(cleanAudio).replace(/-->/g, '--\\u003e');
+    metaLines.push(`<!-- ufp-audio:${serializedAudio} -->`);
+  }
+
   if (metaLines.length === 0) {
     return cleanContent;
   }
@@ -370,7 +427,7 @@ export function embedArticleMeta(
 
 /**
  * Hidrata um registro bruto de Article vindo do Supabase,
- * populando `categories`, `additional_categories`, `youtube_url`, `social_posts` e limpando o `content`.
+ * populando `categories`, `additional_categories`, `youtube_url`, `social_posts`, `audio_url`, `audio_meta` e limpando o `content`.
  */
 export function hydrateArticle(article: Article): Article {
   const parsed = parseArticleMeta(article.content || '', article.category_slug);
@@ -392,6 +449,11 @@ export function hydrateArticle(article: Article): Article {
     ...sanitizeSocialPosts(article.social_posts),
     ...parsed.socialPosts,
   };
+  const audioMeta =
+    sanitizeAudioMeta(article.audio_meta) ||
+    (article.audio_url ? sanitizeAudioMeta({ url: article.audio_url }) : null) ||
+    parsed.audioMeta ||
+    null;
 
   return {
     ...article,
@@ -400,6 +462,8 @@ export function hydrateArticle(article: Article): Article {
     categories,
     youtube_url: youtubeUrl,
     social_posts: socialPosts,
+    audio_url: audioMeta?.url || null,
+    audio_meta: audioMeta,
   };
 }
 

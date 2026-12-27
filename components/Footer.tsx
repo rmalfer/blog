@@ -188,7 +188,13 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/links" className="text-emerald-400 hover:text-emerald-300 font-semibold transition-colors flex items-center justify-between">
+                <Link href="/podcast" className="text-emerald-400 hover:text-emerald-300 font-semibold transition-colors flex items-center justify-between">
+                  <span>Podcast & Feeds RSS (Apple / Spotify)</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-500" />
+                </Link>
+              </li>
+              <li>
+                <Link href="/links" className="text-neutral-300 hover:text-emerald-300 font-semibold transition-colors flex items-center justify-between">
                   <span>Redes Sociais (@umfuturoproximonews)</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-emerald-500" />
                 </Link>

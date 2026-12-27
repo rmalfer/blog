@@ -125,6 +125,29 @@ Além da publicação no portal, o projeto possui o motor `main_social.py` (`run
 
 ---
 
+## 🎙️ Podcast Oficial (Apple Podcasts & Spotify), Feeds RSS & Audiobooks (`main_podcast.py`)
+
+O portal gera feeds dinâmicos e episódios de áudio masterizados em `-16 LUFS` com a voz clonada (`Minha Voz` via Voicebox Qwen3-TTS GPU), hospedados com banda gratuita ilimitada no **Cloudflare R2** (`umfuturoproximo`):
+
+- **Feed do Podcast (Apple Podcasts & Spotify):** `https://umfuturoproximo.com.br/podcast/feed.xml`
+- **Feed de Dossiês Técnicos:** `https://umfuturoproximo.com.br/podcast/dossies/feed.xml`
+- **Central Pública do Podcast:** `https://umfuturoproximo.com.br/podcast`
+- **Feed RSS Geral de Notícias:** `https://umfuturoproximo.com.br/feed.xml` (e `/categoria/<slug>/feed.xml`)
+- **Sitemap Google News:** `https://umfuturoproximo.com.br/news-sitemap.xml`
+
+| Comando | Descrição |
+| :--- | :--- |
+| `python main_podcast.py status` | Verifica bucket Cloudflare R2, feeds, episódios publicados e artigos com áudio. |
+| `python main_podcast.py preselect` | Pré-seleciona matérias inéditas para o próximo **Radar (3 Dias)**, **Dossiês** e **Audiobooks**. |
+| `python main_podcast.py upload-covers` | Envia as capas `3000x3000` e os assets do Canal Apple Podcasts para o Cloudflare R2. |
+| `python main_podcast.py generate-trailer` | Gera e publica o Trailer Oficial (`#00`) no R2 e no feed do podcast. |
+| `python main_podcast.py generate-radar --max-articles 3` | Gera e publica um episódio **Radar** (giro de 3–4 notícias) no R2 + Supabase. |
+| `python main_podcast.py generate-deepdive --slug <slug>` | Gera e publica um **Dossiê Técnico** individual no R2 + Supabase. |
+| `python main_podcast.py narrate-articles --max 5` | Gera o áudio **"Ouvir esta Matéria"** nos artigos publicados e ativa o player na página. |
+| `python main_podcast.py set-r2 --access-key <ID> --secret-key <SECRET>` | Salva chaves permanentes S3 do Cloudflare R2 em `data/r2_credentials.json`. |
+
+---
+
 ## 🔐 Painel Administrativo (`/futuroadmin`)
 
 O portal conta com um painel administrativo protegido por senha no caminho:

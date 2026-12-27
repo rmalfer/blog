@@ -10,10 +10,16 @@ function revalidatePortalRoutes(slugs: string[] = [], categories: string[] = [])
     revalidatePath('/', 'layout');
     revalidatePath('/');
     revalidatePath('/sitemap.xml');
+    revalidatePath('/news-sitemap.xml');
+    revalidatePath('/feed.xml');
+    revalidatePath('/rss.xml');
+    revalidatePath('/podcast');
+    revalidatePath('/podcast/feed.xml');
     revalidatePath('/especial');
     revalidatePath('/links');
     for (const cat of new Set(categories.filter(Boolean))) {
       revalidatePath(`/categoria/${cat}`);
+      revalidatePath(`/categoria/${cat}/feed.xml`);
     }
     for (const slug of new Set(slugs.filter(Boolean))) {
       revalidatePath(`/noticia/${slug}`);
@@ -74,6 +80,8 @@ export async function POST(request: Request) {
       categories: _ignoredCategories,
       youtube_url,
       social_posts,
+      audio_meta,
+      audio_url,
       ...dbPayload
     } = payload;
 
@@ -83,6 +91,12 @@ export async function POST(request: Request) {
         additionalCategories: Array.isArray(additional_categories) ? additional_categories : [],
         youtubeUrl: typeof youtube_url === 'string' ? youtube_url : null,
         socialPosts: social_posts && typeof social_posts === 'object' ? social_posts : null,
+        audioMeta:
+          audio_meta && typeof audio_meta === 'object'
+            ? audio_meta
+            : typeof audio_url === 'string' && audio_url.trim()
+              ? { url: audio_url.trim() }
+              : null,
       });
     }
 
@@ -173,6 +187,8 @@ export async function PATCH(request: Request) {
       categories: _ignoredCategories,
       youtube_url,
       social_posts,
+      audio_meta,
+      audio_url,
       ...dbUpdates
     } = updates;
 
@@ -180,7 +196,9 @@ export async function PATCH(request: Request) {
       typeof dbUpdates.content === 'string' ||
       additional_categories !== undefined ||
       youtube_url !== undefined ||
-      social_posts !== undefined;
+      social_posts !== undefined ||
+      audio_meta !== undefined ||
+      audio_url !== undefined;
 
     if (hasMetaChange) {
       const baseContent =
@@ -207,12 +225,23 @@ export async function PATCH(request: Request) {
             ? social_posts
             : {}
           : oldMeta?.socialPosts || {};
+      const nextAudioMeta =
+        audio_meta !== undefined
+          ? audio_meta && typeof audio_meta === 'object'
+            ? audio_meta
+            : null
+          : audio_url !== undefined
+            ? typeof audio_url === 'string' && audio_url.trim()
+              ? { ...(oldMeta?.audioMeta || {}), url: audio_url.trim() }
+              : null
+            : oldMeta?.audioMeta || null;
 
       dbUpdates.content = embedArticleMeta(baseContent, {
         primaryCategorySlug: primaryCat,
         additionalCategories: nextExtras,
         youtubeUrl: nextYoutube,
         socialPosts: nextSocialPosts,
+        audioMeta: nextAudioMeta,
       });
     }
 

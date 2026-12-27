@@ -98,7 +98,7 @@ def default_shows_config(
                 {'category': 'News', 'subcategory': 'Tech News'},
                 {'category': 'Science'},
             ],
-            'apple_podcasts_url': 'https://podcasts.apple.com/br/channel/um-futuro-pr%C3%B3ximo/id6852603577',
+            'apple_podcasts_url': 'https://podcasts.apple.com/br/podcast/um-futuro-pr%C3%B3ximo/id6852611857',
             'spotify_url': None,
         },
         'dossies': {
@@ -124,7 +124,7 @@ def default_shows_config(
                 {'category': 'Technology'},
                 {'category': 'Science'},
             ],
-            'apple_podcasts_url': 'https://podcasts.apple.com/br/channel/um-futuro-pr%C3%B3ximo/id6852603577',
+            'apple_podcasts_url': 'https://podcasts.apple.com/br/podcast/um-futuro-pr%C3%B3ximo/id6852611857',
             'spotify_url': None,
         },
     }

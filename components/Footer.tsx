@@ -195,12 +195,12 @@ export function Footer() {
               </li>
               <li>
                 <a
-                  href="https://podcasts.apple.com/br/channel/um-futuro-pr%C3%B3ximo/id6852603577"
+                  href="https://podcasts.apple.com/br/podcast/um-futuro-pr%C3%B3ximo/id6852611857"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-purple-300 hover:text-purple-200 font-semibold transition-colors flex items-center justify-between"
                 >
-                  <span>Canal no Apple Podcasts</span>
+                  <span>Ouvir no Apple Podcasts</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-purple-400" />
                 </a>
               </li>

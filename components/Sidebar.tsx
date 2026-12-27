@@ -2,7 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Article } from '@/lib/types';
 import { AdSenseSlot } from './AdSenseSlot';
-import { TrendingUp, Tag, ExternalLink } from 'lucide-react';
+import { TrendingUp, Tag, ExternalLink, Headphones } from 'lucide-react';
 
 interface SidebarProps {
   trendingArticles?: Article[];
@@ -57,6 +57,47 @@ export function Sidebar({ trendingArticles = [] }: SidebarProps) {
 
       {/* Anúncio AdSense Médio 300x250 */}
       <AdSenseSlot slotId="300x250_sidebar" format="rectangle" label="PUBLICIDADE" />
+
+      {/* Card Podcast Oficial (abre direto no app Apple Podcasts no iPhone) */}
+      <div className="bg-neutral-950 text-white border border-neutral-800 border-l-4 border-l-emerald-500 rounded-xl p-5 space-y-3 shadow-sm">
+        <div className="flex items-center gap-3">
+          <img
+            src="/images/podcast/show-cover-3000.jpg"
+            alt="Podcast Um Futuro Próximo"
+            width={56}
+            height={56}
+            className="w-14 h-14 rounded-lg object-cover border border-neutral-700 shrink-0"
+          />
+          <div>
+            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400 block">
+              Podcast Oficial
+            </span>
+            <Link href="/podcast" className="text-sm font-black text-white hover:text-emerald-400 transition-colors">
+              Um Futuro Próximo
+            </Link>
+          </div>
+        </div>
+        <p className="text-xs text-neutral-300 leading-relaxed">
+          Ouça os giros de notícias e dossiês de IA e Robótica na voz de Riccardo Malfer direto no seu celular.
+        </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <a
+            href="https://podcasts.apple.com/br/podcast/um-futuro-pr%C3%B3ximo/id6852611857"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-[11px] font-extrabold bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg transition-colors"
+          >
+            <Headphones className="w-3.5 h-3.5" />
+            <span>Apple Podcasts</span>
+          </a>
+          <Link
+            href="/podcast"
+            className="inline-flex items-center gap-1 text-[11px] font-bold bg-neutral-800 hover:bg-neutral-700 text-emerald-400 px-3 py-1.5 rounded-lg transition-colors"
+          >
+            <span>Ouvir no Site</span>
+          </Link>
+        </div>
+      </div>
 
       {/* Card Autor: Riccardo Malfer */}
       <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-5 space-y-3">

@@ -49,7 +49,7 @@ export default async function SocialLinksBioPage() {
             <span>Abrir Capa do Portal</span>
           </Link>
           <a
-            href="https://podcasts.apple.com/br/channel/um-futuro-pr%C3%B3ximo/id6852603577"
+            href="https://podcasts.apple.com/br/podcast/um-futuro-pr%C3%B3ximo/id6852611857"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 bg-purple-950/70 hover:bg-purple-900 border border-purple-500/50 text-purple-100 font-bold text-xs px-3.5 py-2.5 rounded-lg transition-colors"

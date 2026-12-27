@@ -1,15 +1,17 @@
 """
-Produtor de Roteiros Falados (Ollama Local) e Masterização Broadcast MP3 (Voicebox GPU + FFmpeg).
+Produtor de Roteiros Falados em PT-BR (Ollama Gemma 4 Local) e Masterização Broadcast MP3 (Qwen3-TTS 1.7B + FFmpeg).
 
-Responsável por:
-1. Otimizar textos jornalísticos para fala natural em Podcast e Audiobook (sem jargões visuais,
-   sem HTML, e com adaptação fonética de siglas técnicas em pt-BR para o Qwen3-TTS 'Minha Voz').
-2. Sintetizar o áudio com a voz clonada de Riccardo Malfer via Voicebox GPU (.venv_voice_gpu).
-3. Masterizar em padrão Apple Podcasts & Spotify (-16 LUFS, True Peak -1.5 dBTP, 44.1 kHz,
-   128 kbps mono MP3 com tags ID3v2) e medir duração e bytes exatos.
+Melhorias específicas de naturalidade e dicção para Português Brasileiro:
+1. Passa `'think': False` ao Ollama `gemma4:12b` (evita esgotamento silencioso de tokens no modo thinking)
+   e instrui o modelo com regras de Locução Radiofônica PT-BR: frases curtas (12–20 palavras), vírgulas de
+   respiração a cada oração subordinada, parágrafos separados (`\\n\\n`) nas trocas de assunto e zero leitura
+   literal de títulos de SEO com dois-pontos.
+2. Mantém o roteiro ortográfico limpo para histórico/transcrição, enquanto o `voicebox_worker.py` aplica
+   invisivelmente o `ptbr_phonetics.py` (vogais abertas como `manchéte`, `projéto`, `nóva` + pausas prosódicas
+   de 310ms/620ms entre frases e parágrafos).
+3. Usa por padrão o modelo `Qwen3-TTS-12Hz-1.7B-Base` (já em cache local na GPU) em cadência humana `speed=1.00`.
 """
 
-import json
 import logging
 import re
 import subprocess
@@ -19,61 +21,33 @@ from typing import Any, Dict, List, Optional
 import requests
 
 from src.social.voicebox_cloner import synthesize_cloned_voice_wav
+from src.podcast.ptbr_phonetics import normalize_prosody_punctuation
 from src.podcast.store import strip_html_plain
 
 logger = logging.getLogger(__name__)
 
-# Adaptações fonéticas leves para siglas técnicas em pt-BR no Qwen3-TTS
-PHONETIC_REPLACEMENTS = [
-    (r'\bumfuturoproximo\.com\.br\b', 'um futuro próximo ponto com ponto b r'),
-    (r'\bhttps?://\S+', ''),
-    (r'\bLLMs\b', 'L L Ms'),
-    (r'\bLLM\b', 'L L M'),
-    (r'\bVLAs\b', 'V L As'),
-    (r'\bVLA\b', 'V L A'),
-    (r'\bGPUs\b', 'G P Us'),
-    (r'\bGPU\b', 'G P U'),
-    (r'\bCPUs\b', 'C P Us'),
-    (r'\bCPU\b', 'C P U'),
-    (r'\bAPIs\b', 'A P Is'),
-    (r'\bAPI\b', 'A P I'),
-    (r'\bMCP\b', 'M C P'),
-    (r'\bLGPD\b', 'L G P D'),
-    (r'\bNR-12\b', 'N R doze'),
-    (r'\bISO 10218\b', 'ISO dez mil duzentos e dezoito'),
-    (r'\bRGB-D\b', 'R G B D'),
-    (r'\bIMUs\b', 'I M Us'),
-    (r'\bIMU\b', 'I M U'),
-    (r'\bLiDAR\b', 'Láidar'),
-    (r'\bpgvector\b', 'p g vector'),
-    (r'\bQ4_K_M\b', 'Q quatro K M'),
-    (r'\bFP16\b', 'F P dezesseis'),
-    (r'\bGGUF\b', 'G G U F'),
-    (r'\bROI\b', 'R O I'),
-    (r'\bCTOs\b', 'C T Os'),
-    (r'\bCTO\b', 'C T O'),
-    (r'\bvs\.\s*', 'versus '),
-]
+PTBR_RADIO_SYSTEM_PROMPT = (
+    "Você é Riccardo Malfer, jornalista de tecnologia e apresentador brasileiro do podcast 'Um Futuro Próximo'. "
+    "Escreva EXCLUSIVAMENTE para ser OUVIDO em português do Brasil falado natural (locução de rádio e podcast premium, estilo CBN / Loop Matinal / Café da Manhã).\n"
+    "REGRAS DE PROSÓDIA E RESPIRAÇÃO PARA TTS:\n"
+    "1. Frases curtas e diretas (entre 10 e 20 palavras por frase). Nunca escreva períodos longos sem pontuação.\n"
+    "2. Use vírgulas de respiração naturais após adjuntos iniciais ('Na prática,', 'Hoje,', 'No Brasil,', 'Por outro lado,') e entre orações.\n"
+    "3. Separe cada mudança de tópico ou raciocínio em parágrafos distintos com uma linha em branco entre eles.\n"
+    "4. NUNCA leia títulos de SEO com dois-pontos literalmente; transforme o assunto numa frase conversacional natural.\n"
+    "5. PROIBIDO incluir rubricas como [Pausa], [Vinheta], [Música], asteriscos, listas com traços, títulos ou emojis. "
+    "Retorne apenas os parágrafos puros da fala do apresentador."
+)
 
 
-def clean_script_for_tts(raw_text: str) -> str:
-    txt = raw_text or ''
-    txt = re.sub(r'```[\s\S]*?```', ' ', txt)
-    txt = re.sub(r'[*#_`~>|]+', ' ', txt)
-    txt = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', txt)
-    # Remove rubricas entre colchetes como [Pausa], [Vinheta], [Música]
-    txt = re.sub(r'\[[^\]]{1,40}\]', ' ', txt)
-    txt = re.sub(r'\((?:pausa|vinheta|música|som)[^)]*\)', ' ', txt, flags=re.IGNORECASE)
-    for pattern, repl in PHONETIC_REPLACEMENTS:
-        txt = re.sub(pattern, repl, txt)
-    txt = re.sub(r'\s+', ' ', txt).strip()
-    return txt
+def clean_spoken_script_orthographic(raw_text: str) -> str:
+    """Limpa formatação visual preservando parágrafos (`\\n\\n`) e pontuação rica de respiração."""
+    return normalize_prosody_punctuation(raw_text)
 
 
 def _call_ollama_script(
     prompt: str,
     ollama_cfg: Dict[str, Any],
-    max_tokens: int = 1600,
+    max_tokens: int = 1800,
 ) -> Optional[str]:
     base_url = (ollama_cfg.get('base_url') or 'http://localhost:11434').rstrip('/')
     model = ollama_cfg.get('model') or 'gemma4:12b'
@@ -83,17 +57,13 @@ def _call_ollama_script(
             json={
                 'model': model,
                 'prompt': prompt,
-                'system': (
-                    "Você é Riccardo Malfer, editor-chefe e apresentador do podcast 'Um Futuro Próximo'. "
-                    "Escreva APENAS o texto falado puro para narração em voz alta em português do Brasil, "
-                    "com ritmo fluido, analítico, direto e natural. "
-                    "PROIBIDO incluir marcações de roteiro, colchetes como [Vinheta] ou [Pausa], asteriscos, "
-                    "títulos, bullets ou emojis. Retorne somente os parágrafos que serão lidos pelo narrador."
-                ),
+                'system': PTBR_RADIO_SYSTEM_PROMPT,
+                'think': False,
                 'stream': False,
                 'options': {
                     'temperature': 0.65,
                     'num_predict': max_tokens,
+                    'num_ctx': 6144,
                 },
             },
             timeout=180,
@@ -101,28 +71,29 @@ def _call_ollama_script(
         if resp.ok:
             out = (resp.json().get('response') or '').strip()
             if len(out) > 120:
-                return clean_script_for_tts(out)
+                return clean_spoken_script_orthographic(out)
+            logger.warning("Ollama retornou resposta curta demais (%d chars).", len(out))
     except Exception as e:
-        logger.warning("Ollama indisponível para roteiro de podcast (%s). Usando fallback determinístico.", e)
+        logger.warning("Ollama indisponível para roteiro de podcast (%s). Usando fallback conversacional.", e)
     return None
 
 
 def build_trailer_script() -> str:
     raw = (
-        "Olá! Aqui é Riccardo Malfer, e este é o podcast oficial do portal Um Futuro Próximo. "
-        "O que hoje parece ficção científica, amanhã já é manchete e código rodando em produção. "
-        "Aqui nós vamos direto ao que realmente importa na fronteira da Inteligência Artificial, "
+        "Olá! Aqui é Riccardo Malfer, e este é o podcast oficial do portal Um Futuro Próximo.\n\n"
+        "O que hoje parece ficção científica, amanhã já é manchete, e código rodando em produção. "
+        "Aqui no programa, nós vamos direto ao que realmente importa na fronteira da inteligência artificial, "
         "dos robôs humanoides, da biotecnologia e da engenharia de software moderna. "
-        "Nada de hype vazio ou promessas genéricas. "
-        "A cada semana, você acompanha dois formatos pensados para o seu tempo: "
-        "o nosso Radar Um Futuro Próximo, conectando os avanços mais quentes dos últimos dias, "
-        "e os nossos Dossiês Técnicos, mergulhando na arquitetura real por trás de modelos locais, "
-        "agentes autônomos, sensores robóticos e infraestrutura de dados no Brasil. "
-        "Siga o canal agora no Apple Podcasts ou no Spotify, ative as notificações, "
-        "e leia todas as reportagens completas em umfuturoproximo.com.br. "
-        "Até o próximo episódio!"
+        "Sem exageros de marketing, e sem promessas vazias.\n\n"
+        "Toda semana, você acompanha dois formatos pensados para caber na sua rotina. "
+        "De três em três dias, entra no ar o Radar Um Futuro Próximo, conectando os avanços mais quentes do mercado. "
+        "E, nos nossos Dossiês Técnicos, nós mergulhamos fundo na arquitetura real por trás de modelos locais, "
+        "agentes autônomos, sensores robóticos e infraestrutura de dados no Brasil.\n\n"
+        "Siga o programa agora mesmo no Apple Podcasts ou no Spotify, ative as notificações, "
+        "e confira todas as reportagens completas em umfuturoproximo.com.br. "
+        "Um grande abraço, e até o próximo episódio!"
     )
-    return clean_script_for_tts(raw)
+    return clean_spoken_script_orthographic(raw)
 
 
 def build_radar_roundup_script(
@@ -130,47 +101,52 @@ def build_radar_roundup_script(
     episode_number: int,
     ollama_cfg: Dict[str, Any],
 ) -> Dict[str, str]:
-    """Gera título, resumo, show notes HTML e roteiro falado otimizado para um episódio Radar (3–4 matérias)."""
+    """Gera título, resumo, show notes HTML e roteiro conversacional PT-BR para episódio Radar (3–4 matérias)."""
     stories_digest = []
     for idx, art in enumerate(articles, 1):
         plain = (art.get('plain_text') or strip_html_plain(art.get('content') or ''))[:1400]
         stories_digest.append(
-            f"PAUTA {idx} ({art.get('category_name')}): {art.get('title')}\nResumo/Fatos: {plain}"
+            f"PAUTA {idx} (Editoria: {art.get('category_name')})\n"
+            f"Assunto: {art.get('title')}\n"
+            f"Fatos principais: {plain}"
         )
 
     prompt = (
-        f"Crie o roteiro falado completo do episódio número {episode_number} do 'Radar Um Futuro Próximo', "
-        f"apresentado por Riccardo Malfer, cobrindo estas {len(articles)} reportagens recentes do portal:\n\n"
+        f"Escreva o roteiro falado da edição número {episode_number} do 'Radar Um Futuro Próximo', "
+        f"apresentado por Riccardo Malfer, comentando estas {len(articles)} notícias recentes:\n\n"
         + "\n\n".join(stories_digest)
-        + "\n\nRegras obrigatórias do roteiro falado:\n"
-        "1. Comece com: 'Olá, aqui é Riccardo Malfer, e está no ar o Radar Um Futuro Próximo...'\n"
-        "2. Conecte as pautas com transições naturais de rádio/podcast, explicando por que cada avanço importa na prática.\n"
-        "3. Tamanho alvo: entre 420 e 580 palavras (cerca de 3 a 4 minutos de áudio dinâmico e denso).\n"
-        "4. Encerre convidando o ouvinte a seguir o podcast e conferir os links completos na descrição e em umfuturoproximo.com.br.\n"
-        "5. Retorne SOMENTE a fala corrida, sem rubricas, sem asteriscos e sem listas."
+        + "\n\nInstruções obrigatórias:\n"
+        f"1. Abra no primeiro parágrafo dizendo: 'Olá! Aqui é Riccardo Malfer, e está no ar a edição número {episode_number} do Radar Um Futuro Próximo.' e dê uma frase curta de boas-vindas.\n"
+        "2. Dedique um parágrafo separado (com linha em branco entre eles) para cada uma das pautas. "
+        "Use transições faladas naturais ('Para começar o giro de hoje,', 'Mudando agora para a engenharia de software,', 'E no campo da robótica física,'), "
+        "sem ler o título da matéria como manchete robótica.\n"
+        "3. Use frases curtas, com vírgulas claras onde o locutor deve respirar. Explique o impacto prático de cada novidade.\n"
+        "4. Extensão alvo: entre 340 e 460 palavras no total.\n"
+        "5. Feche em um parágrafo curto convidando o ouvinte a seguir o podcast no Apple Podcasts ou no Spotify e ler os artigos completos em umfuturoproximo.com.br."
     )
 
-    script = _call_ollama_script(prompt, ollama_cfg, max_tokens=1500)
+    script = _call_ollama_script(prompt, ollama_cfg, max_tokens=1600)
     if not script:
-        parts = [
-            f"Olá, aqui é Riccardo Malfer, e está no ar a edição número {episode_number} do Radar Um Futuro Próximo, "
-            "o nosso giro pelos avanços mais importantes em inteligência artificial, robótica humanoide e tecnologia profunda."
+        paragraphs = [
+            f"Olá! Aqui é Riccardo Malfer, e está no ar a edição número {episode_number} do Radar Um Futuro Próximo. "
+            "Neste giro rápido, nós separamos os avanços mais concretos da semana em inteligência artificial, engenharia e robótica."
         ]
         transitions = [
-            "Abrindo o nosso radar de hoje,",
-            "Na nossa segunda pauta,",
-            "Avançando para o próximo destaque,",
-            "E fechando o giro desta edição,",
+            "Começando o nosso destaque de hoje,",
+            "Passando agora para a nossa segunda análise,",
+            "Já no território da robótica física,",
+            "E fechando o radar desta edição,",
         ]
         for idx, art in enumerate(articles):
             tr = transitions[min(idx, len(transitions) - 1)]
-            excerpt = strip_html_plain(art.get('excerpt') or art.get('plain_text', '')[:420])
-            parts.append(f"{tr} falamos sobre {art.get('title')}. {excerpt}")
-        parts.append(
-            "Os links diretos para todas as matérias aprofundadas desta edição estão aqui na descrição do episódio "
-            "e também no nosso portal, em umfuturoproximo.com.br. Siga o canal para não perder o próximo giro. Até lá!"
+            clean_topic = art['title'].split(':')[0].strip()
+            excerpt = strip_html_plain(art.get('excerpt') or art.get('plain_text', '')[:380])
+            paragraphs.append(f"{tr} o assunto é {clean_topic}. {excerpt}")
+        paragraphs.append(
+            "Os links diretos para todas as reportagens completas estão aqui na descrição do episódio, "
+            "e também em umfuturoproximo.com.br. Siga o canal para não perder o próximo giro, e até lá!"
         )
-        script = clean_script_for_tts(" ".join(parts))
+        script = clean_spoken_script_orthographic("\n\n".join(paragraphs))
 
     short_topics = [a['title'].split(':')[0].strip() for a in articles[:3]]
     ep_title = f"Radar #{episode_number:02d}: " + " • ".join(short_topics)
@@ -209,37 +185,37 @@ def build_article_narration_script(
     mode: str = 'audiobook',
 ) -> str:
     """
-    Converte uma matéria do portal em narração fluida na voz de Riccardo Malfer.
-    - mode='audiobook': versão para o player 'Ouvir esta Matéria' dentro da página do artigo (~2.5 a 4 min).
-    - mode='deep_dive': episódio individual completo para o Podcast (~4 a 6 min).
+    Converte uma matéria do portal em locução fluida em português brasileiro na voz de Riccardo Malfer.
     """
     plain = article.get('plain_text') or strip_html_plain(article.get('content') or '')
     title = article.get('title') or ''
+    short_title = title.split(':')[0].strip()
 
-    target_words = "340 a 460 palavras" if mode == 'audiobook' else "500 a 680 palavras"
+    target_words = "300 a 420 palavras" if mode == 'audiobook' else "460 a 620 palavras"
     intro_rule = (
-        f"Comece apresentando o título da matéria de forma natural e dizendo 'Por Riccardo Malfer, no portal Um Futuro Próximo.'"
+        f"Abra de forma natural apresentando o tema '{short_title}', dizendo 'Uma análise por Riccardo Malfer, no portal Um Futuro Próximo.'"
         if mode == 'audiobook'
-        else f"Comece com 'Olá, aqui é Riccardo Malfer, e neste Dossiê Técnico do podcast Um Futuro Próximo vamos analisar a fundo: {title}.'"
+        else f"Abra dizendo: 'Olá! Aqui é Riccardo Malfer, e neste Dossiê Técnico do podcast Um Futuro Próximo, vamos mergulhar em {short_title}.'"
     )
 
     prompt = (
-        f"Adapte a reportagem abaixo para uma narração em áudio extremamente clara, fiel aos dados técnicos e agradável de ouvir.\n\n"
-        f"TÍTULO: {title}\n"
-        f"TEXTO ORIGINAL:\n{plain[:5500]}\n\n"
-        f"Instruções obrigatórias:\n"
+        f"Transforme a reportagem técnica abaixo em uma narração em áudio natural, conversacional e muito clara em português brasileiro.\n\n"
+        f"TÍTULO ORIGINAL: {title}\n"
+        f"CONTEÚDO DA MATÉRIA:\n{plain[:5500]}\n\n"
+        f"Instruções obrigatórias de locução:\n"
         f"1. {intro_rule}\n"
-        f"2. Preserve todos os conceitos técnicos, números, arquiteturas e conclusões práticas da matéria, mas transforme listas secas em frases faladas naturais.\n"
-        f"3. Extensão alvo: {target_words}.\n"
-        f"4. Retorne APENAS o texto corrido que será lido em voz alta, sem markdown, sem títulos e sem colchetes."
+        f"2. Use frases curtas (10 a 20 palavras), com vírgulas bem posicionadas para pausas naturais de respiração.\n"
+        f"3. Divida o texto em 4 a 6 parágrafos separados por linha em branco para criar respiros entre cada bloco de ideia.\n"
+        f"4. Preserve os dados técnicos, arquiteturas e recomendações práticas, mas substitua tabelas, comandos brutos ou listas secas por explicações faladas fluidas.\n"
+        f"5. Extensão alvo: {target_words}.\n"
+        f"6. Retorne SOMENTE a fala pura dividida em parágrafos, sem títulos, sem asteriscos e sem colchetes."
     )
 
-    script = _call_ollama_script(prompt, ollama_cfg, max_tokens=1600)
+    script = _call_ollama_script(prompt, ollama_cfg, max_tokens=1700)
     if not script:
-        # Fallback determinístico usando os primeiros parágrafos limpos da própria matéria
-        clipped = " ".join(plain.split()[:420])
-        raw = f"{title}. Uma análise por Riccardo Malfer, no portal Um Futuro Próximo. {clipped}"
-        script = clean_script_for_tts(raw)
+        words = plain.split()[:380]
+        raw = f"{short_title}. Uma análise por Riccardo Malfer, no portal Um Futuro Próximo.\n\n" + " ".join(words)
+        script = clean_spoken_script_orthographic(raw)
     return script
 
 
@@ -250,16 +226,16 @@ def master_podcast_mp3(
     artist: str = 'Riccardo Malfer',
     album: str = 'Um Futuro Próximo',
     bitrate: str = '128k',
-    speed: float = 1.02,
+    speed: float = 1.00,
 ) -> Dict[str, Any]:
     """
     Masteriza WAV em MP3 mono 44.1 kHz no padrão Apple Podcasts & Spotify (-16 LUFS, -1.5 dBTP)
-    com tags ID3v2 e retorna tamanho exato em bytes e duração real em segundos.
+    em velocidade natural 1.00x (preservando as pausas prosódicas reais).
     """
     mp3_dest.parent.mkdir(parents=True, exist_ok=True)
     filters = ['highpass=f=80', 'loudnorm=I=-16:TP=-1.5:LRA=11']
     if speed and abs(speed - 1.0) >= 0.01:
-        safe_speed = max(0.90, min(1.20, float(speed)))
+        safe_speed = max(0.90, min(1.15, float(speed)))
         filters.append(f'atempo={safe_speed:.3f}')
 
     cmd = [
@@ -303,7 +279,6 @@ def probe_audio_duration_sec(audio_path: Path) -> float:
             return max(1.0, float(res.stdout.strip()))
     except Exception:
         pass
-    # Estimativa segura por bitrate 128 kbps (16.000 bytes/s) caso ffprobe falhe
     return max(1.0, audio_path.stat().st_size / 16000.0)
 
 
@@ -313,13 +288,17 @@ def synthesize_and_master_script(
     title: str,
     social_cfg: Dict[str, Any],
     bitrate: str = '128k',
-    speed: float = 1.02,
-    timeout_sec: int = 900,
+    speed: float = 1.00,
+    timeout_sec: int = 1200,
 ) -> Dict[str, Any]:
-    """Sintetiza um roteiro longo na voz clonada 'Minha Voz' (Voicebox GPU) e masteriza em MP3."""
+    """
+    Sintetiza roteiro longo na voz clonada 'Minha Voz' usando o modelo completo Qwen3-TTS 1.7B
+    com pausas prosódicas reais e normalização fonética PT-BR.
+    """
     vb_dir = Path(social_cfg.get('voicebox_dir') or r'C:\Projetos\voice')
     profile = social_cfg.get('voicebox_profile') or 'Minha Voz'
-    model_size = str(social_cfg.get('voicebox_model_size') or '0.6B')
+    # Para Podcast e Audiobooks sempre prioriza o modelo 1.7B (muito superior em fonética PT-BR)
+    model_size = str(social_cfg.get('podcast_voicebox_model_size') or '1.7B')
     language = social_cfg.get('voicebox_language') or 'pt'
 
     with tempfile.TemporaryDirectory() as tmpdir:

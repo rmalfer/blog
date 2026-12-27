@@ -158,10 +158,11 @@ def cmd_generate_trailer(args):
         title=title,
         social_cfg=settings.get('social') or {},
         bitrate='128k',
-        speed=1.02,
+        speed=1.00,
     )
 
-    up = uploader.upload_file(local_mp3, f'podcast/episodes/{slug}.mp3')
+    ver_tag = datetime.now(timezone.utc).strftime('v%Y%m%d%H%M')
+    up = uploader.upload_file(local_mp3, f'podcast/episodes/{slug}-{ver_tag}.mp3')
     now_iso = datetime.now(timezone.utc).isoformat()
     episode = {
         'id': 'ufp-podcast-trailer-000',
@@ -210,8 +211,18 @@ def cmd_generate_radar(args):
     state = store.load_state()
     articles = store.fetch_published_articles(limit=100)
 
+    existing_ep = None
+    if getattr(args, 'replace_ep', None):
+        existing_ep = next(
+            (e for e in (state.get('episodes') or []) if e.get('episode_number') == args.replace_ep),
+            None,
+        )
+
     if args.slugs:
         wanted = [s.strip() for s in args.slugs.split(',') if s.strip()]
+        batch = [a for s in wanted for a in articles if a['slug'] == s]
+    elif existing_ep and existing_ep.get('article_slugs'):
+        wanted = existing_ep['article_slugs']
         batch = [a for s in wanted for a in articles if a['slug'] == s]
     else:
         plan = preselect_articles_for_podcast(articles, state, radar_size=args.max_articles)
@@ -221,7 +232,7 @@ def cmd_generate_radar(args):
         print("\n⚠️ Nenhuma matéria inédita disponível para montar novo episódio Radar.\n")
         return 0
 
-    ep_num = store.next_episode_number(state, 'principal')
+    ep_num = int(args.replace_ep) if getattr(args, 'replace_ep', None) else store.next_episode_number(state, 'principal')
     print(f"\n🧠 Roteirizando Radar #{ep_num:02d} com {len(batch)} matérias via Ollama...")
     pack = build_radar_roundup_script(
         articles=batch,
@@ -229,24 +240,25 @@ def cmd_generate_radar(args):
         ollama_cfg=settings.get('ollama') or {},
     )
 
-    slug = f"ep-{ep_num:03d}-radar-{batch[0]['slug'][:42]}".rstrip('-')
+    slug = existing_ep['slug'] if existing_ep else f"ep-{ep_num:03d}-radar-{batch[0]['slug'][:42]}".rstrip('-')
     local_mp3 = OUTPUT_DIR / f'{slug}.mp3'
 
-    print(f"🎙️ Sintetizando voz clonada para '{pack['title']}' ({len(pack['script'].split())} palavras)...")
+    print(f"🎙️ Sintetizando voz clonada 1.7B para '{pack['title']}' ({len(pack['script'].split())} palavras)...")
     audio_info = synthesize_and_master_script(
         script_text=pack['script'],
         output_mp3=local_mp3,
         title=pack['title'],
         social_cfg=settings.get('social') or {},
         bitrate='128k',
-        speed=1.02,
+        speed=1.00,
     )
 
-    up = uploader.upload_file(local_mp3, f'podcast/episodes/{slug}.mp3')
+    ver_tag = datetime.now(timezone.utc).strftime('v%Y%m%d%H%M')
+    up = uploader.upload_file(local_mp3, f'podcast/episodes/{slug}-{ver_tag}.mp3')
     now_iso = datetime.now(timezone.utc).isoformat()
     episode = {
-        'id': f'ufp-podcast-ep-{ep_num:03d}',
-        'guid': f'ufp-podcast-ep-{ep_num:03d}',
+        'id': existing_ep['id'] if existing_ep else f'ufp-podcast-ep-{ep_num:03d}',
+        'guid': existing_ep['guid'] if existing_ep else f'ufp-podcast-ep-{ep_num:03d}',
         'slug': slug,
         'show_slug': 'principal',
         'title': pack['title'],
@@ -313,10 +325,11 @@ def cmd_generate_deepdive(args):
         title=ep_title,
         social_cfg=settings.get('social') or {},
         bitrate='128k',
-        speed=1.02,
+        speed=1.00,
     )
 
-    up = uploader.upload_file(local_mp3, f'podcast/episodes/{slug}.mp3')
+    ver_tag = datetime.now(timezone.utc).strftime('v%Y%m%d%H%M')
+    up = uploader.upload_file(local_mp3, f'podcast/episodes/{slug}-{ver_tag}.mp3')
     now_iso = datetime.now(timezone.utc).isoformat()
     art_url = f"{store.site_url}/noticia/{target['slug']}"
     summary = strip_html_plain(target.get('excerpt') or target.get('plain_text', '')[:320])
@@ -384,9 +397,10 @@ def cmd_narrate_articles(args):
             title=art['title'],
             social_cfg=settings.get('social') or {},
             bitrate='96k',
-            speed=1.02,
+            speed=1.00,
         )
-        up = uploader.upload_file(local_mp3, f"articles/audio/{art['slug']}.mp3")
+        ver_tag = datetime.now(timezone.utc).strftime('v%Y%m%d%H%M')
+        up = uploader.upload_file(local_mp3, f"articles/audio/{art['slug']}-{ver_tag}.mp3")
         meta = {
             'url': up['url'],
             'duration_sec': audio_info['duration_sec'],
@@ -499,6 +513,7 @@ def main():
     p_rad = sub.add_parser('generate-radar', help='Gera e publica episódio Radar (giro de 3-4 notícias) no R2 + Feed')
     p_rad.add_argument('--max-articles', type=int, default=3)
     p_rad.add_argument('--slugs', default='', help='Slugs específicos separados por vírgula (opcional)')
+    p_rad.add_argument('--replace-ep', type=int, default=None, help='Substitui no mesmo GUID o episódio Radar de número N')
     p_rad.add_argument('--config', default=None)
     p_rad.set_defaults(func=cmd_generate_radar)
 

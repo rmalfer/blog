@@ -168,7 +168,10 @@ def synthesize_cloned_voice_wav(
     """
     voicebox_dir = Path(voicebox_dir)
     output_wav = Path(output_wav).resolve()
-    clean_text = re.sub(r'\s+', ' ', (text or '').strip())
+    # Preserva quebras de parágrafo (\n\n) para pausas prosódicas reais entre tópicos
+    clean_text = (text or '').replace('\r\n', '\n').strip()
+    clean_text = re.sub(r'[ \t]+', ' ', clean_text)
+    clean_text = re.sub(r'\n{3,}', '\n\n', clean_text)
     if not clean_text:
         raise ValueError("Texto vazio para síntese de voz clonada.")
 
@@ -257,10 +260,10 @@ def synthesize_cloned_voice_wav(
 
     if parsed:
         logger.info(
-            "✅ Voz clonada '%s' (%s | %s) gerada: %.1fs de áudio em %.1fs (cache=%s)",
+            "✅ Voz clonada '%s' (%s | %s) gerada: %.1fs de áudio em %.1fs (%s segmentos prosódicos)",
             parsed.get('profile_name'), parsed.get('model_size'), parsed.get('device'),
             parsed.get('duration_seconds', 0), parsed.get('total_seconds', 0),
-            parsed.get('prompt_cached'),
+            parsed.get('segments_count', 1),
         )
         return parsed
     return {'ok': True, 'output_wav': str(output_wav)}

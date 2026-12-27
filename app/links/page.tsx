@@ -58,6 +58,15 @@ export default async function SocialLinksBioPage() {
             <ArrowUpRight className="w-3.5 h-3.5 text-purple-300" />
           </a>
           <a
+            href="https://open.spotify.com/show/32SuBRaTD1HIymTta3I7kI"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 bg-[#1DB954]/20 hover:bg-[#1DB954]/35 border border-[#1DB954]/50 text-emerald-100 font-bold text-xs px-3.5 py-2.5 rounded-lg transition-colors"
+          >
+            <span>Spotify</span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#1DB954]" />
+          </a>
+          <a
             href="https://www.instagram.com/umfuturoproximonews/"
             target="_blank"
             rel="noopener noreferrer"

@@ -88,13 +88,22 @@ export function Sidebar({ trendingArticles = [] }: SidebarProps) {
             className="inline-flex items-center gap-1.5 text-[11px] font-extrabold bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg transition-colors"
           >
             <Headphones className="w-3.5 h-3.5" />
-            <span>Apple Podcasts</span>
+            <span>Apple</span>
+          </a>
+          <a
+            href="https://open.spotify.com/show/32SuBRaTD1HIymTta3I7kI"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-[11px] font-extrabold bg-[#1DB954] hover:opacity-90 text-black px-3 py-1.5 rounded-lg transition-colors"
+          >
+            <Headphones className="w-3.5 h-3.5" />
+            <span>Spotify</span>
           </a>
           <Link
             href="/podcast"
             className="inline-flex items-center gap-1 text-[11px] font-bold bg-neutral-800 hover:bg-neutral-700 text-emerald-400 px-3 py-1.5 rounded-lg transition-colors"
           >
-            <span>Ouvir no Site</span>
+            <span>Episódios</span>
           </Link>
         </div>
       </div>

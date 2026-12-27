@@ -99,7 +99,7 @@ def default_shows_config(
                 {'category': 'Science'},
             ],
             'apple_podcasts_url': 'https://podcasts.apple.com/br/podcast/um-futuro-pr%C3%B3ximo/id6852611857',
-            'spotify_url': None,
+            'spotify_url': 'https://open.spotify.com/show/32SuBRaTD1HIymTta3I7kI',
         },
         'dossies': {
             'slug': 'dossies',
@@ -125,7 +125,7 @@ def default_shows_config(
                 {'category': 'Science'},
             ],
             'apple_podcasts_url': 'https://podcasts.apple.com/br/podcast/um-futuro-pr%C3%B3ximo/id6852611857',
-            'spotify_url': None,
+            'spotify_url': 'https://open.spotify.com/show/32SuBRaTD1HIymTta3I7kI',
         },
     }
 

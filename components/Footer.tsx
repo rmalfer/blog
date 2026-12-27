@@ -205,6 +205,17 @@ export function Footer() {
                 </a>
               </li>
               <li>
+                <a
+                  href="https://open.spotify.com/show/32SuBRaTD1HIymTta3I7kI"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#1DB954] hover:text-emerald-300 font-semibold transition-colors flex items-center justify-between"
+                >
+                  <span>Ouvir no Spotify</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#1DB954]" />
+                </a>
+              </li>
+              <li>
                 <Link href="/links" className="text-neutral-300 hover:text-emerald-300 font-semibold transition-colors flex items-center justify-between">
                   <span>Redes Sociais (@umfuturoproximonews)</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-emerald-500" />

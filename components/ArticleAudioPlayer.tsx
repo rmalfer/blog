@@ -154,14 +154,26 @@ export function ArticleAudioPlayer({
           </div>
         </div>
 
-        {/* Podcast CTA Link */}
-        <Link
-          href="/podcast"
-          className="inline-flex items-center justify-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-emerald-400 px-3 py-2 rounded-lg border border-neutral-800 transition-colors shrink-0 self-start sm:self-center"
-        >
-          <Radio className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Podcast</span>
-        </Link>
+        {/* Podcast & Apple Podcasts CTA Links */}
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+          <a
+            href="https://podcasts.apple.com/br/channel/um-futuro-pr%C3%B3ximo/id6852603577"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Abrir no Apple Podcasts (iPhone / iPad / Mac)"
+            className="inline-flex items-center justify-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider bg-purple-600/20 hover:bg-purple-600/35 text-purple-200 hover:text-white px-3 py-2 rounded-lg border border-purple-500/40 transition-colors"
+          >
+            <Headphones className="w-3.5 h-3.5 text-purple-300" />
+            <span>Apple</span>
+          </a>
+          <Link
+            href="/podcast"
+            className="inline-flex items-center justify-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-emerald-400 px-3 py-2 rounded-lg border border-neutral-800 transition-colors"
+          >
+            <Radio className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Podcast</span>
+          </Link>
+        </div>
       </div>
     </div>
   );

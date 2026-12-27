@@ -194,6 +194,17 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <a
+                  href="https://podcasts.apple.com/br/channel/um-futuro-pr%C3%B3ximo/id6852603577"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-purple-300 hover:text-purple-200 font-semibold transition-colors flex items-center justify-between"
+                >
+                  <span>Canal no Apple Podcasts</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-purple-400" />
+                </a>
+              </li>
+              <li>
                 <Link href="/links" className="text-neutral-300 hover:text-emerald-300 font-semibold transition-colors flex items-center justify-between">
                   <span>Redes Sociais (@umfuturoproximonews)</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-emerald-500" />

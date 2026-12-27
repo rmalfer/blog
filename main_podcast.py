@@ -405,6 +405,64 @@ def cmd_narrate_articles(args):
     return 0
 
 
+def cmd_set_links(args):
+    settings = load_settings(args.config)
+    uploader = CloudflareR2Uploader()
+    store = PodcastStore(settings, r2_public_url=uploader.public_base_url)
+    state = store.load_state()
+    for show_key in ('principal', 'dossies'):
+        if show_key in state.get('shows', {}):
+            if args.apple is not None:
+                state['shows'][show_key]['apple_podcasts_url'] = args.apple.strip() or None
+            if args.spotify is not None:
+                state['shows'][show_key]['spotify_url'] = args.spotify.strip() or None
+    store.save_state(state, sync_cloud=True)
+    print("\n✅ Links oficiais atualizados e sincronizados com Supabase!")
+    print(f"   Apple Podcasts: {state['shows']['principal'].get('apple_podcasts_url')}")
+    print(f"   Spotify:        {state['shows']['principal'].get('spotify_url')}\n")
+    return 0
+
+
+def cmd_auto_run(args):
+    """Rotina automática agendada (a cada 3 dias): gera novo Radar se houver >= min_radar pautas e narra artigos pendentes."""
+    settings = load_settings(args.config)
+    setup_logging(settings)
+    uploader = CloudflareR2Uploader()
+    store = PodcastStore(settings, r2_public_url=uploader.public_base_url)
+    state = store.load_state()
+    articles = store.fetch_published_articles(limit=100)
+    plan = preselect_articles_for_podcast(articles, state, radar_size=args.min_radar)
+
+    print("\n" + "=" * 70)
+    print("🤖 CICLO AUTOMÁTICO DE PODCAST & AUDIOBOOKS — UM FUTURO PRÓXIMO")
+    print("=" * 70)
+
+    if len(plan['next_radar_batch']) >= args.min_radar:
+        radar_args = argparse.Namespace(
+            config=args.config,
+            max_articles=args.min_radar,
+            slugs='',
+        )
+        cmd_generate_radar(radar_args)
+    else:
+        print(
+            f"ℹ️ Radar adiado: apenas {len(plan['next_radar_batch'])} matéria(s) inédita(s) "
+            f"(mínimo configurado: {args.min_radar})."
+        )
+
+    if args.max_narrate > 0:
+        nar_args = argparse.Namespace(
+            config=args.config,
+            slug='',
+            max=args.max_narrate,
+            force=False,
+        )
+        cmd_narrate_articles(nar_args)
+
+    print("✅ Ciclo automático finalizado!\n")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='Motor de Podcast (Apple/Spotify) & Narração de Artigos (Cloudflare R2) — Um Futuro Próximo'
@@ -456,6 +514,18 @@ def main():
     p_nar.add_argument('--force', action='store_true', help='Regera mesmo se o artigo já tiver áudio')
     p_nar.add_argument('--config', default=None)
     p_nar.set_defaults(func=cmd_narrate_articles)
+
+    p_lnk = sub.add_parser('set-links', help='Atualiza os links oficiais do Apple Podcasts e Spotify no Supabase')
+    p_lnk.add_argument('--apple', default=None, help='URL do Canal ou Show no Apple Podcasts')
+    p_lnk.add_argument('--spotify', default=None, help='URL do Show no Spotify')
+    p_lnk.add_argument('--config', default=None)
+    p_lnk.set_defaults(func=cmd_set_links)
+
+    p_auto = sub.add_parser('auto-run', help='Ciclo automático agendado (Radar se >= 3 pautas novas + narração de artigos)')
+    p_auto.add_argument('--min-radar', type=int, default=3)
+    p_auto.add_argument('--max-narrate', type=int, default=2)
+    p_auto.add_argument('--config', default=None)
+    p_auto.set_defaults(func=cmd_auto_run)
 
     args = parser.parse_args()
     if not args.command:

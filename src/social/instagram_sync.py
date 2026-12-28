@@ -223,6 +223,75 @@ def _find_history_match(
     return None, False
 
 
+def _norm_compare_title(text: str) -> str:
+    """Normaliza título/legenda para detectar vídeos já publicados manualmente no TikTok."""
+    import unicodedata
+    s = HASHTAG_RE.sub('', text or '')
+    s = unicodedata.normalize('NFD', s.lower())
+    s = ''.join(ch for ch in s if unicodedata.category(ch) != 'Mn')
+    s = re.sub(r'[^a-z0-9\s]', ' ', s)
+    return re.sub(r'\s+', ' ', s).strip()
+
+
+def _fetch_tiktok_existing_titles(handle: str = '@umfuturoproximonews') -> List[str]:
+    """
+    Consulta rapidamente os títulos/descrições dos vídeos já públicos no perfil do TikTok
+    (via yt-dlp local + fallback do último snapshot em data/intelligence/state.json)
+    para evitar reenviar ao Inbox vídeos que o usuário já publicou manualmente.
+    """
+    titles: List[str] = []
+    clean_handle = handle if handle.startswith('@') else f'@{handle}'
+
+    # 1. Tentativa ao vivo via yt-dlp (flat-playlist rápido, sem baixar vídeos)
+    try:
+        import yt_dlp
+        opts = {
+            'quiet': True,
+            'no_warnings': True,
+            'extract_flat': True,
+            'playlistend': 30,
+            'socket_timeout': 10,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f'https://www.tiktok.com/{clean_handle}', download=False)
+            for entry in (info or {}).get('entries') or []:
+                t = (entry.get('title') or entry.get('description') or '').strip()
+                if t:
+                    titles.append(_norm_compare_title(t))
+    except Exception as e:
+        logger.debug("Aviso ao consultar perfil TikTok via yt-dlp para dedup: %s", e)
+
+    # 2. Complementa com o último snapshot local do Intelligence Hub
+    try:
+        import json
+        st_path = Path(__file__).resolve().parent.parent.parent / 'data' / 'intelligence' / 'state.json'
+        if st_path.exists():
+            st = json.loads(st_path.read_text(encoding='utf-8'))
+            for post in (st.get('own_metrics') or {}).get('social_posts') or []:
+                if post.get('platform') == 'tiktok':
+                    t = (post.get('title') or '').strip()
+                    if t:
+                        titles.append(_norm_compare_title(t))
+    except Exception:
+        pass
+
+    return [t for t in set(titles) if len(t) >= 12]
+
+
+def _already_on_tiktok_profile(title: str, existing_norm_titles: List[str]) -> bool:
+    """Retorna True se o título do vídeo já estiver publicado no perfil público do TikTok."""
+    from difflib import SequenceMatcher
+    cand = _norm_compare_title(title)
+    if len(cand) < 12 or not existing_norm_titles:
+        return False
+    for ex in existing_norm_titles:
+        if cand[:28] in ex or ex[:28] in cand:
+            return True
+        if SequenceMatcher(None, cand[:70], ex[:70]).ratio() >= 0.72:
+            return True
+    return False
+
+
 def _download_instagram_video(media_url: str, dest_path: Path) -> Path:
     """Baixa o MP4 do Reel diretamente da CDN retornada pela Instagram Graph API."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -328,6 +397,7 @@ def sync_external_instagram_reels(
         articles = []
 
     reels = fetch_instagram_reels(limit=limit_scan)
+    tiktok_existing_titles = _fetch_tiktok_existing_titles(social_cfg.get('handle', '@umfuturoproximonews')) if want_tt else []
     target_only_code = _normalize_ig_url(only_url) if only_url else ''
 
     summary: Dict[str, Any] = {
@@ -365,6 +435,15 @@ def sync_external_instagram_reels(
 
         tt_done = hist_entry.get('tiktok_status') in ('published', 'inbox', 'Sim', 'Inbox')
         yt_done = hist_entry.get('youtube_status') in ('published', 'private', 'Sim', 'Privado')
+
+        # Se o usuário já postou manualmente no TikTok, detecta no perfil público e marca sem reenviar!
+        if want_tt and not tt_done and not force and _already_on_tiktok_profile(parts['title'], tiktok_existing_titles):
+            logger.info("⏭️ Vídeo '%s' já está publicado no perfil do TikTok — marcando no histórico sem reenviar.", parts['title'])
+            hist_entry['tiktok_status'] = 'published'
+            hist_entry['tiktok_privacy'] = 'EXISTING_ON_PROFILE'
+            history[slug] = hist_entry
+            save_social_history(history)
+            tt_done = True
 
         needs_tt = want_tt and (force or not tt_done)
         needs_yt = want_yt and (force or not yt_done)

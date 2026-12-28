@@ -147,10 +147,16 @@ ${itemsXml}
  * Gera Sitemap XML no padrão oficial Google News (sitemap-news/0.9).
  */
 export function buildGoogleNewsSitemapXml(articles: Article[]): string {
-  // Google News prioriza matérias recentes; enviamos até as 100 mais novas ordenadas por data
-  const slice = articles.slice(0, 100);
+  // Diretriz oficial Google News Sitemap: incluir apenas publicações das últimas 48 horas
+  const cutoffMs = Date.now() - 48 * 60 * 60 * 1000;
+  const recent = articles
+    .filter((article) => {
+      const ts = new Date(article.published_at).getTime();
+      return !isNaN(ts) && ts >= cutoffMs;
+    })
+    .slice(0, 100);
 
-  const urlsXml = slice
+  const urlsXml = recent
     .map((article) => {
       const loc = `${SITE_URL}/noticia/${article.slug}`;
       const pubIso = toIso8601(article.published_at);

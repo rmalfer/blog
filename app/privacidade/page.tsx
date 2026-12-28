@@ -29,7 +29,7 @@ export default function PrivacidadePage() {
           Em conformidade com a Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD), Marco Civil da Internet (Lei nº 12.965/2014) e Políticas do Programa Google AdSense.
         </p>
         <p className="text-xs text-neutral-500 mt-4">
-          Última atualização: 1 de novembro de 2026
+          Última atualização: 28 de dezembro de 2026
         </p>
       </div>
 
@@ -45,7 +45,7 @@ export default function PrivacidadePage() {
         </p>
         <ul>
           <li>
-            <strong>Dados fornecidos voluntariamente pelo usuário:</strong> Nome e endereço de e-mail quando você opta por assinar nossa newsletter informativa (&ldquo;Boletim Semanal de Tecnologia&rdquo;) ou quando entra em contato diretamente com nossa equipe editorial por meio da página de <Link href="/contato">Contato</Link>.
+            <strong>Dados fornecidos voluntariamente pelo usuário:</strong> Nome e endereço de e-mail quando você entra em contato diretamente com nossa equipe editorial por meio dos canais da página de <Link href="/contato">Contato</Link>.
           </li>
           <li>
             <strong>Dados coletados automaticamente (Logs e Telemetria):</strong> Como ocorre na maioria dos portais jornalísticos, nossos servidores e ferramentas analíticas registram automaticamente informações técnicas não identificáveis individualmente, incluindo endereço de protocolo de Internet (IP) anonimizado, tipo de navegador (browser), provedor de serviços de Internet (ISP), páginas de referência/saída, sistema operacional, data/hora de acesso e métricas de desempenho da página.
@@ -70,7 +70,7 @@ export default function PrivacidadePage() {
             Os usuários podem desativar a publicidade personalizada a qualquer momento acessando as <strong>Configurações de Anúncios do Google</strong> em <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">https://adssettings.google.com</a> ou na Central de Privacidade e Termos do Google em <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">https://policies.google.com/technologies/ads</a>.
           </li>
           <li>
-            Alternativamente, você também pode desativar o uso de cookies de fornecedores terceiros para publicidade personalizada acessando o portal <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer">www.aboutads.info</a> ou gerenciando as permissões de cookies diretamente nas configurações do seu navegador.
+            Alternativamente, você pode gerenciar suas escolhas diretamente pelo aviso de cookies do portal ou pelo botão <strong>Preferências de Cookies</strong> no rodapé de qualquer página, desativar cookies de fornecedores terceiros em <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer">www.aboutads.info</a> ou ajustar as permissões nas configurações do seu navegador.
           </li>
         </ul>
 
@@ -84,7 +84,7 @@ export default function PrivacidadePage() {
           Nos termos da <strong>Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018)</strong>, o tratamento de dados realizado pelo portal fundamenta-se nas seguintes hipóteses legais:
         </p>
         <ul>
-          <li><strong>Consentimento do titular (Art. 7º, I da LGPD):</strong> Para envio de boletins informativos por e-mail e personalização de preferências de cookies.</li>
+          <li><strong>Consentimento do titular (Art. 7º, I da LGPD):</strong> Para gestão das suas preferências de cookies de análise e publicidade (gerenciáveis a qualquer momento pelo aviso de cookies ou pelo botão <em>Preferências de Cookies</em> no rodapé).</li>
           <li><strong>Legítimo interesse (Art. 7º, IX da LGPD):</strong> Para análise de desempenho editorial, segurança cibernética do portal, prevenção a fraudes e manutenção da infraestrutura técnica.</li>
           <li><strong>Cumprimento de obrigação legal ou regulatória (Art. 7º, II da LGPD):</strong> Guarda de registros de conexão conforme exigido pelo Marco Civil da Internet.</li>
         </ul>
@@ -97,12 +97,12 @@ export default function PrivacidadePage() {
           <li>Confirmação da existência de tratamento e acesso aos seus dados;</li>
           <li>Correção de dados incompletos, inexatos ou desatualizados;</li>
           <li>Anonimização, bloqueio ou eliminação de dados desnecessários ou tratados em desconformidade com a LGPD;</li>
-          <li>Revogação do consentimento e descadastramento imediato da nossa newsletter.</li>
+          <li>Revogação do consentimento a qualquer momento, inclusive alterando suas preferências de cookies diretamente no rodapé do site.</li>
         </ul>
 
         <h2>6. Segurança e Links para Sites Externos</h2>
         <p>
-          Todas as conexões com o portal <strong>Um Futuro Próximo</strong> são protegidas por criptografia SSL/TLS (HTTPS). Nossas matérias jornalísticas frequentemente citam e incluem links para fontes primárias oficiais (como artigos científicos, órgãos reguladores, universidades e comunicados de imprensa). Não nos responsabilizamos pelas práticas de privacidade de sites externos, recomendando que o leitor consulte a política de privacidade de cada domínio visitado.
+          Todas as conexões com o portal <strong>Um Futuro Próximo</strong> são protegidas por criptografia SSL/TLS (HTTPS). Quando pertinente, nossos guias técnicos, análises e páginas institucionais podem incluir links para documentações oficiais, projetos, estudos ou plataformas externas (como redes sociais e agregadores de podcast). Não nos responsabilizamos pelas práticas de privacidade de sites externos, recomendando que o leitor consulte a política de privacidade de cada domínio visitado.
         </p>
 
         <h2>7. Contato do Controlador e Encarregado (DPO)</h2>

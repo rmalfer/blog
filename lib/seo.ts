@@ -127,15 +127,17 @@ export function generateSeoTitle(article: Article): string {
   const curated = CURATED_OVERRIDES[article.slug]?.seoTitle;
   if (curated) return curated;
 
-  const fullTitle = article.title.trim();
+  const fullTitle = article.title.replace(/\s+/g, ' ').trim();
   if (fullTitle.length <= 62) {
     return fullTitle;
   }
 
-  // Extrai termos técnicos/entidades fortes do conteúdo ou do próprio título
-  const strongMatches = Array.from(
-    article.content.matchAll(/<(?:strong|em)>([^<]{2,32})<\/(?:strong|em)>/gi)
-  ).map((m) => m[1].trim());
+  // Se o título usa dois-pontos (ex.: "Assunto Principal: Subtítulo Longo"),
+  // prioriza a parte principal quando ela já é descritiva e cabe no limite.
+  const colonIdx = fullTitle.indexOf(':');
+  if (colonIdx >= 24 && colonIdx <= 62) {
+    return fullTitle.slice(0, colonIdx).trim();
+  }
 
   // Verifica se o título começa com verbo de ação após o sujeito (ex.: "Empresa X lança/anuncia/apresenta Y para Z")
   const verbPattern =
@@ -161,29 +163,13 @@ export function generateSeoTitle(article: Article): string {
     return truncateTitleCleanly(candidate, 60);
   }
 
-  // Se houver uma entidade técnica curta no início ou nas tags strong
-  const primaryEntity = strongMatches.find(
-    (term) =>
-      term.length >= 3 &&
-      term.length <= 22 &&
-      fullTitle.toLowerCase().includes(term.toLowerCase())
-  );
-
-  if (primaryEntity && !fullTitle.toLowerCase().startsWith(primaryEntity.toLowerCase())) {
-    const cleanedRemainder = fullTitle
-      .replace(new RegExp(primaryEntity, 'i'), '')
-      .replace(/^\s*[,;:\-–—]+\s*/, '')
-      .trim();
-    const candidate = `${primaryEntity}: ${cleanedRemainder.charAt(0).toUpperCase() + cleanedRemainder.slice(1)}`;
-    return truncateTitleCleanly(candidate, 60);
-  }
-
   return truncateTitleCleanly(fullTitle, 60);
 }
 
 function truncateTitleCleanly(title: string, maxLen = 60): string {
-  if (title.length <= maxLen) return title;
-  const sub = title.slice(0, maxLen + 1);
+  const clean = title.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  const sub = clean.slice(0, maxLen + 1);
   const lastSpace = sub.lastIndexOf(' ');
   let cut = lastSpace > 35 ? sub.slice(0, lastSpace) : sub.slice(0, maxLen);
   // Remove preposições/artigos órfãos no final do título
@@ -197,36 +183,24 @@ function truncateTitleCleanly(title: string, maxLen = 60): string {
 
 /**
  * 3. SEO de Imagem (Alt Text Descritivo)
- * Evita repetir o H1 exatamente e descreve o contexto técnico, visual e as entidades da matéria.
+ * Gera descrição concisa, natural e sem repetição artificial de palavras-chave.
  */
 export function generateImageAlt(article: Article): string {
   const curated = CURATED_OVERRIDES[article.slug]?.imageAlt;
   if (curated) return curated;
 
-  const entities = Array.from(
-    new Set(
-      Array.from(article.content.matchAll(/<(?:strong|em)>([^<]{2,35})<\/(?:strong|em)>/gi)).map((m) =>
-        m[1].trim()
-      )
-    )
-  ).slice(0, 3);
-
   const categoryPrefix: Record<string, string> = {
-    'inteligencia-artificial': 'Ilustração técnica e arquitetura de IA sobre',
-    'robos-humanoides': 'Registro visual de robótica corporificada e engenharia sobre',
-    'saude-biotec': 'Representação de biotecnologia e IA médica sobre',
-    'startups-futuro': 'Infográfico e contexto tecnológico sobre',
-    'especial': 'Artigo especial e análise autoral sobre',
+    'inteligencia-artificial': 'Ilustração editorial sobre',
+    'robos-humanoides': 'Ilustração técnica de robótica sobre',
+    'saude-biotec': 'Ilustração editorial de saúde e biotecnologia sobre',
+    'startups-futuro': 'Ilustração editorial sobre',
+    'especial': 'Ilustração do dossiê especial sobre',
   };
 
-  const prefix = categoryPrefix[article.category_slug] || 'Representação técnica sobre';
+  const prefix = categoryPrefix[article.category_slug] || 'Ilustração editorial sobre';
   const seoShort = generateSeoTitle(article);
 
-  if (entities.length >= 2) {
-    return `${prefix} ${seoShort}, destacando ${entities.join(', ')}`;
-  }
-
-  return `${prefix} ${seoShort} (${article.category_name})`;
+  return `${prefix} ${seoShort}`.replace(/\s+/g, ' ').trim();
 }
 
 /**

@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Bot, Mail, Globe, ArrowUpRight, Cpu } from 'lucide-react';
 import { SocialPlatformIcon } from './SocialPostBadges';
+import { OPEN_COOKIE_SETTINGS_EVENT } from './CookieConsentBanner';
 import { SocialPlatform } from '@/lib/types';
 
 const SOCIAL_PROFILES: {
@@ -236,7 +237,14 @@ export function Footer() {
           <div>
             &copy; {new Date().getFullYear()} Um Futuro Próximo. Todos os direitos reservados. Riccardo Malfer.
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-6">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(OPEN_COOKIE_SETTINGS_EVENT))}
+              className="text-neutral-400 hover:text-emerald-400 underline underline-offset-4 transition-colors cursor-pointer"
+            >
+              Preferências de Cookies
+            </button>
             <span>Brasil • São Paulo (BR-SP)</span>
             <span>Versão 2.0</span>
           </div>

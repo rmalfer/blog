@@ -21,8 +21,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     {
       url: siteUrl,
       lastModified: latestArticleDate,
-      changeFrequency: 'hourly',
+      changeFrequency: 'daily',
       priority: 1.0,
+    },
+    {
+      url: `${siteUrl}/podcast`,
+      lastModified: latestArticleDate,
+      changeFrequency: 'weekly',
+      priority: 0.7,
     },
     {
       url: `${siteUrl}/sobre`,
@@ -61,7 +67,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       return {
         url: `${siteUrl}/categoria/${cat.slug}`,
         lastModified: catLastMod,
-        changeFrequency: 'daily',
+        changeFrequency: 'weekly',
         priority: 0.8,
       };
     });

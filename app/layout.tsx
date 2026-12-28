@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
+import { CookieConsentBanner } from '@/components/CookieConsentBanner';
 import Script from 'next/script';
 import { SITE_URL } from '@/lib/utils';
 
@@ -119,6 +120,42 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdOrg) }}
         />
 
+        {/* Google Consent Mode v2 (LGPD / EEA Compliance) */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){dataLayer.push(arguments);}
+              gtag('consent', 'default', {
+                ad_storage: 'denied',
+                ad_user_data: 'denied',
+                ad_personalization: 'denied',
+                analytics_storage: 'denied',
+                wait_for_update: 500,
+                region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IS','IE','IT','LV','LI','LT','LU','MT','NL','NO','PL','PT','RO','SK','SI','ES','SE','GB','CH']
+              });
+              gtag('consent', 'default', {
+                ad_storage: 'granted',
+                ad_user_data: 'granted',
+                ad_personalization: 'granted',
+                analytics_storage: 'granted'
+              });
+              try {
+                var savedConsent = localStorage.getItem('ufp_cookie_consent_v1');
+                if (savedConsent === 'accepted' || savedConsent === 'essential') {
+                  var state = savedConsent === 'accepted' ? 'granted' : 'denied';
+                  gtag('consent', 'update', {
+                    ad_storage: state,
+                    ad_user_data: state,
+                    ad_personalization: state,
+                    analytics_storage: state
+                  });
+                }
+              } catch (e) {}
+            `,
+          }}
+        />
+
         {/* Google AdSense Script & Verification */}
         {adsenseId && !adsenseId.includes('0000000000') && (
           <>
@@ -178,6 +215,7 @@ export default function RootLayout({
           {children}
         </main>
         <Footer />
+        <CookieConsentBanner />
       </body>
     </html>
   );

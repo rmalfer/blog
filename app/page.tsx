@@ -222,7 +222,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               {searchQuery ? `Artigos sobre "${searchQuery}"` : 'Últimas Notícias & Análises'}
             </h2>
             <span className="text-xs font-semibold text-neutral-400">
-              {searchQuery ? `${articles.length} itens` : 'Atualizado em tempo real'}
+              {searchQuery
+                ? `${articles.length} itens`
+                : articles[0]?.published_at
+                  ? `Atualizado em ${formatDate(articles[0].published_at)}`
+                  : 'Acervo Editorial'}
             </span>
           </div>
 

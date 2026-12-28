@@ -29,7 +29,7 @@ export default function TermosPage() {
           Regras de acesso, utilização do conteúdo editorial, direitos autorais e responsabilidades aplicáveis ao portal Um Futuro Próximo.
         </p>
         <p className="text-xs text-neutral-500 mt-4">
-          Vigência: 1 de novembro de 2026
+          Vigência: 28 de dezembro de 2026
         </p>
       </div>
 
@@ -75,7 +75,7 @@ export default function TermosPage() {
 
         <h2>4. Links Externos e Publicidade de Terceiros</h2>
         <p>
-          Nossas páginas exibem links para fontes externas de referência e anúncios publicitários gerenciados por redes parceiras como o <strong>Google AdSense</strong>. O portal não endossa nem se responsabiliza por produtos, serviços ou políticas de sites de terceiros acessados a partir de links ou banners publicitários.
+          Quando pertinente, nossas páginas podem exibir links para sites ou plataformas externas (como redes sociais, documentações técnicas ou tocadores de podcast) e anúncios publicitários gerenciados por redes parceiras como o <strong>Google AdSense</strong>. O portal não endossa nem se responsabiliza por produtos, serviços ou políticas de sites de terceiros acessados a partir de links ou banners publicitários.
         </p>
 
         <h2>5. Alterações dos Termos e Foro Aplicável</h2>

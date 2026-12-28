@@ -27,6 +27,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ['/futuroadmin/', '/admin/', '/api/', '/jogos/', '/auth/'],
       },
     ],
-    sitemap: [`${siteUrl}/sitemap.xml`, `${siteUrl}/news-sitemap.xml`],
+    sitemap: [`${siteUrl}/sitemap.xml`],
   };
 }

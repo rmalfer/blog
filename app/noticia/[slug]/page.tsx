@@ -374,9 +374,9 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                 />
               </div>
               <figcaption className="text-xs text-neutral-500 italic text-center">
-                {imageAlt} —{' '}
+                {seoTitle} —{' '}
                 {article.image_url.startsWith('/images/')
-                  ? 'Acervo Editorial Um Futuro Próximo'
+                  ? 'Ilustração editorial / Um Futuro Próximo'
                   : 'Reprodução / Divulgação'}
               </figcaption>
             </figure>

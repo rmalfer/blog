@@ -438,7 +438,12 @@ def cmd_set_links(args):
 
 
 def cmd_auto_run(args):
-    """Rotina automática agendada (a cada 3 dias): gera novo Radar se houver >= min_radar pautas e narra artigos pendentes."""
+    """
+    Rotina automática inteligente (pode rodar todo dia no run_daily.bat):
+    - Só gera novo episódio Radar se já se passaram >= min_days desde o último Radar
+      E houver pelo menos min_radar matérias inéditas.
+    - Narra até max_narrate artigos publicados pendentes para o player 'Ouvir esta Matéria'.
+    """
     settings = load_settings(args.config)
     setup_logging(settings)
     uploader = CloudflareR2Uploader()
@@ -451,11 +456,37 @@ def cmd_auto_run(args):
     print("🤖 CICLO AUTOMÁTICO DE PODCAST & AUDIOBOOKS — UM FUTURO PRÓXIMO")
     print("=" * 70)
 
-    if len(plan['next_radar_batch']) >= args.min_radar:
+    # Verifica intervalo mínimo em dias desde o último episódio Radar publicado
+    min_days = int(getattr(args, 'min_days', 3) or 0)
+    days_since_last_radar = None
+    radar_eps = [
+        e for e in (state.get('episodes') or [])
+        if e.get('status') == 'published' and e.get('format_kind') == 'radar_roundup' and e.get('published_at')
+    ]
+    if radar_eps:
+        try:
+            last_pub_raw = str(radar_eps[0]['published_at']).replace('Z', '+00:00')
+            last_dt = datetime.fromisoformat(last_pub_raw)
+            if last_dt.tzinfo is None:
+                last_dt = last_dt.replace(tzinfo=timezone.utc)
+            days_since_last_radar = (datetime.now(timezone.utc) - last_dt).total_seconds() / 86400.0
+        except Exception:
+            days_since_last_radar = None
+
+    date_ok = (days_since_last_radar is None) or (days_since_last_radar >= (min_days - 0.15))
+
+    if not date_ok:
+        remaining = max(0.1, min_days - (days_since_last_radar or 0.0))
+        print(
+            f"📅 Radar em dia: último episódio foi há {days_since_last_radar:.1f} dia(s) "
+            f"(próximo previsto em ~{remaining:.1f} dia(s), ciclo de {min_days} dias)."
+        )
+    elif len(plan['next_radar_batch']) >= args.min_radar:
         radar_args = argparse.Namespace(
             config=args.config,
             max_articles=args.min_radar,
             slugs='',
+            replace_ep=None,
         )
         cmd_generate_radar(radar_args)
     else:
@@ -536,8 +567,9 @@ def main():
     p_lnk.add_argument('--config', default=None)
     p_lnk.set_defaults(func=cmd_set_links)
 
-    p_auto = sub.add_parser('auto-run', help='Ciclo automático agendado (Radar se >= 3 pautas novas + narração de artigos)')
+    p_auto = sub.add_parser('auto-run', help='Ciclo automático inteligente (Radar a cada N dias se >= 3 pautas + narração de artigos)')
     p_auto.add_argument('--min-radar', type=int, default=3)
+    p_auto.add_argument('--min-days', type=int, default=3, help='Intervalo mínimo em dias entre episódios Radar')
     p_auto.add_argument('--max-narrate', type=int, default=2)
     p_auto.add_argument('--config', default=None)
     p_auto.set_defaults(func=cmd_auto_run)

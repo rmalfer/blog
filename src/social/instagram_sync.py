@@ -35,8 +35,9 @@ from .pipeline_social import (
     load_social_history,
     save_social_history,
 )
+from .script_generator import SocialScriptGenerator
 from .tiktok_publisher import TikTokPublisher
-from .youtube_publisher import YouTubePublisher
+from .youtube_publisher import YouTubePublisher, compute_next_schedule_slot
 
 logger = logging.getLogger(__name__)
 
@@ -109,40 +110,31 @@ def _build_crosspost_copy(
 
     links_url = f"{site_url.rstrip('/')}/links"
 
-    # Título YouTube Shorts (<= 100 chars com #Shorts)
-    yt_title = title
-    if '#shorts' not in yt_title.lower():
-        if len(yt_title) > 91:
-            yt_title = yt_title[:90].rstrip(' .,:;-') + '…'
-        yt_title = f"{yt_title} #Shorts"
+    # Título YouTube Shorts (<= 55 chars, sem #Shorts, com 1 palavra-chave em MAIÚSCULAS)
+    yt_title = SocialScriptGenerator._build_youtube_shorts_title(title, title, title)
 
     # Tags YouTube
-    default_tags = ['Shorts', 'Inteligência Artificial', 'Robótica', 'Tecnologia', 'Um Futuro Próximo']
+    default_tags = ['Inteligência Artificial', 'Robótica', 'Tecnologia', 'Um Futuro Próximo']
     yt_tags: List[str] = []
     for t in hashtags + default_tags:
         if t and t.lower() not in [x.lower() for x in yt_tags]:
             yt_tags.append(t)
 
-    # Descrição YouTube Shorts
-    tag_line = ' '.join(f"#{t}" for t in yt_tags[:10])
+    # Descrição YouTube Shorts (SEO enxuto com no máximo 3 hashtags)
+    tag_line = ' '.join(f"#{t}" for t in yt_tags[:3])
     yt_desc_blocks = [title]
     if body:
         yt_desc_blocks.append(body)
     yt_desc_blocks.append(
-        f"🌐 Portal completo e mais análises sobre IA, robótica e futuro:\n{site_url}\n"
-        f"🔗 Todas as redes oficiais: {links_url}"
+        f"🌐 Portal completo: {site_url}\n"
+        f"✍️ Riccardo Malfer | Um Futuro Próximo"
     )
-    if ig_permalink:
-        yt_desc_blocks.append(f"📱 Publicado também no Instagram: {ig_permalink}")
     yt_desc_blocks.append(tag_line)
     yt_description = '\n\n'.join(b for b in yt_desc_blocks if b).strip()
 
-    # 1º Comentário YouTube Shorts
-    yt_comment = (
-        f"O que você acha disso? Comenta aqui embaixo! 👇\n\n"
-        f"📰 Acompanhe todas as novidades de IA, robôs humanoides e tecnologia no portal:\n"
-        f"{site_url}"
-    )
+    # 1º Comentário YouTube Shorts (curto, pedindo comentário de 1 palavra)
+    kw, q = SocialScriptGenerator._resolve_comment_cta('', '', title, 'robos-humanoides')
+    yt_comment = f"💬 {q} 👇"
 
     # Legenda TikTok (curta, direta, com hashtags)
     tt_tags = ' '.join(f"#{t}" for t in (hashtags[:6] or ['ia', 'tecnologia', 'robotica', 'futuro', 'umfuturoproximo']))
@@ -357,6 +349,7 @@ def sync_external_instagram_reels(
     tiktok_mode: str = 'auto',
     yt_privacy: str = '',
     yt_post_comment: Optional[bool] = None,
+    yt_publish_now: bool = False,
     only_url: Optional[str] = None,
     dry_run: bool = False,
     force: bool = False,
@@ -372,6 +365,9 @@ def sync_external_instagram_reels(
 
     eff_yt_privacy = (yt_privacy or social_cfg.get('youtube_privacy', 'public')).strip().lower()
     eff_yt_comment = social_cfg.get('youtube_post_comment', True) if yt_post_comment is None else yt_post_comment
+    eff_yt_schedule = bool(social_cfg.get('youtube_schedule_enabled', True)) and not yt_publish_now and eff_yt_privacy == 'public'
+    yt_schedule_hours = social_cfg.get('youtube_schedule_hours') or ['08:00', '18:00']
+    eff_yt_synthetic = bool(social_cfg.get('youtube_synthetic_media', True))
 
     plat_tokens = [p.strip().lower() for p in (platforms or 'tiktok,youtube').split(',') if p.strip()]
     want_tt = 'all' in plat_tokens or 'tiktok' in plat_tokens
@@ -434,7 +430,7 @@ def sync_external_instagram_reels(
         hist_entry = dict(history.get(slug) or {})
 
         tt_done = hist_entry.get('tiktok_status') in ('published', 'inbox', 'Sim', 'Inbox')
-        yt_done = hist_entry.get('youtube_status') in ('published', 'private', 'Sim', 'Privado')
+        yt_done = hist_entry.get('youtube_status') in ('published', 'scheduled', 'private', 'Sim', 'Agendado', 'Privado')
 
         # Se o usuário já postou manualmente no TikTok, detecta no perfil público e marca sem reenviar!
         if want_tt and not tt_done and not force and _already_on_tiktok_profile(parts['title'], tiktok_existing_titles):
@@ -549,6 +545,11 @@ def sync_external_instagram_reels(
                     item_report['youtube'] = 'skipped_not_authenticated'
                 else:
                     try:
+                        yt_publish_at = (
+                            compute_next_schedule_slot(history, schedule_hours=yt_schedule_hours)
+                            if eff_yt_schedule
+                            else None
+                        )
                         yt_res = yt_pub.publish_short(
                             video_path=local_mp4,
                             title=copy_pack['yt_title'],
@@ -557,14 +558,20 @@ def sync_external_instagram_reels(
                             privacy_status=eff_yt_privacy,
                             post_comment=eff_yt_comment,
                             comment_text=copy_pack['yt_comment'],
+                            publish_at=yt_publish_at,
+                            contains_synthetic_media=eff_yt_synthetic,
                         )
-                        yt_url = yt_res.get('shorts_url') or yt_res.get('watch_url') or ''
+                        yt_url = yt_res.get('url') or yt_res.get('shorts_url') or yt_res.get('watch_url') or ''
                         actual_priv = yt_res.get('privacy_status') or eff_yt_privacy
-                        yt_st = 'private' if actual_priv == 'private' else 'published'
+                        yt_st = 'scheduled' if actual_priv == 'scheduled' else ('private' if actual_priv == 'private' else 'published')
                         hist_entry['youtube_status'] = yt_st
                         hist_entry['youtube_video_id'] = yt_res.get('video_id', '')
                         hist_entry['youtube_url'] = yt_url
                         hist_entry['youtube_privacy'] = actual_priv
+                        if yt_res.get('scheduled_publish_at'):
+                            hist_entry['youtube_scheduled_at'] = yt_res['scheduled_publish_at']
+                            if eff_yt_comment and copy_pack.get('yt_comment'):
+                                hist_entry['youtube_pending_comment'] = copy_pack['yt_comment']
                         if yt_res.get('comment_id'):
                             hist_entry['youtube_comment_id'] = yt_res['comment_id']
                         hist_entry['youtube_published_at'] = datetime.now().isoformat()

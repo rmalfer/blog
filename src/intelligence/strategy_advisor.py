@@ -76,6 +76,23 @@ def build_strategic_recommendations(state: Dict[str, Any]) -> List[Dict[str, Any
             'related_slug': None,
         })
 
+    # 2C. Diagnóstico 48h de Retenção nos YouTube Shorts
+    yt_shorts = [p for p in social_posts if p.get('platform') == 'youtube' and p.get('media_type') == 'YOUTUBE_SHORT']
+    yt_shorts_ret = [p for p in yt_shorts if (p.get('watch_through_pct') or 0) > 0]
+    if yt_shorts_ret:
+        avg_ret = round(sum(p['watch_through_pct'] for p in yt_shorts_ret) / len(yt_shorts_ret), 1)
+        best_yt = max(yt_shorts_ret, key=lambda x: x['watch_through_pct'])
+        recs.append({
+            'id': 'rec-yt-shorts-retention',
+            'category': 'growth',
+            'priority': 'high' if avg_ret < 75 else 'medium',
+            'title': f"Retenção média dos YouTube Shorts: {avg_ret}% (líder: {best_yt['watch_through_pct']}%)",
+            'why': f"O Short \"{best_yt['title'][:58]}\" atingiu {best_yt['watch_through_pct']}% de duração média vista. Meta recomendada para escalar no feed: ≥75% de permanência e ~100% visto.",
+            'action': 'Compare o Frame 0 e a curva de 48h dos Shorts acima de 80% contra os abaixo de 65% e mantenha o CTA de comentário de 1 palavra no final.',
+            'metric_badge': f"Retenção {avg_ret}%",
+            'related_slug': best_yt.get('slug'),
+        })
+
     # 3. Escopos de API para métricas profundas (Instagram Insights / GA4 / TikTok Display)
     ig_h = health.get('instagram') or {}
     if ig_h.get('status') == 'partial':

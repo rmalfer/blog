@@ -138,11 +138,6 @@ class SocialScriptGenerator:
         hook_headline_marked = self._clean_marked_headline(raw_hook, fallback=title)
         hook_headline = re.sub(r'\*\*([^*]+)\*\*', r'\1', hook_headline_marked).strip()
         subheadline = (ai_data.get('subheadline') or excerpt[:80]).strip()
-        narration = self._ensure_narration_cta(
-            ai_data.get('narration_script') or '',
-            fallback_title=hook_headline,
-            fallback_excerpt=excerpt,
-        )
 
         bullets = [
             _shorten_bullet(b, max_chars=76)
@@ -163,16 +158,31 @@ class SocialScriptGenerator:
         summary_hook = (ai_data.get('caption_hook') or hook_headline).strip()
         summary_body = (ai_data.get('caption_summary') or excerpt).strip()
 
+        comment_cta_keyword, comment_cta_question = self._resolve_comment_cta(
+            ai_keyword=ai_data.get('comment_cta_keyword') or '',
+            ai_question=ai_data.get('comment_cta_question') or '',
+            title=title,
+            category_slug=cat_slug,
+        )
+        narration = self._ensure_narration_cta(
+            ai_data.get('narration_script') or '',
+            fallback_title=hook_headline,
+            fallback_excerpt=excerpt,
+            cta_question=comment_cta_question,
+            cta_keyword=comment_cta_keyword,
+        )
+
         bullets_block = "\n".join(f"▪ {b}" for b in bullets[:3])
         ig_tags = " ".join(hashtags[:8])
         tt_tags = " ".join(hashtags[:6])
-        yt_tags_str = " ".join(['#Shorts'] + hashtags[:6])
+        yt_tags_str = " ".join(hashtags[:3])
 
         instagram_caption = (
             f"🚨 {summary_hook}\n\n"
             f"{summary_body}\n\n"
             f"📌 Destaques da reportagem:\n"
             f"{bullets_block}\n\n"
+            f"💬 {comment_cta_question}\n\n"
             f"👉 Leia a matéria completa e a análise técnica no portal:\n"
             f"🌐 {portal_domain} (link clicável na bio {self.social_handle})\n"
             f"🔗 Link direto: {article_url}\n\n"
@@ -183,6 +193,7 @@ class SocialScriptGenerator:
         tiktok_caption = (
             f"🚨 {summary_hook}\n\n"
             f"{summary_body}\n\n"
+            f"💬 {comment_cta_question}\n\n"
             f"👉 Leia a matéria completa no portal {portal_domain} "
             f"(link direto na bio {self.social_handle})\n\n"
             f"{tt_tags}"
@@ -190,34 +201,32 @@ class SocialScriptGenerator:
         if len(tiktok_caption) > 2000:
             tiktok_caption = tiktok_caption[:1995] + "..."
 
-        # --- YOUTUBE SHORTS (Título <= 100 chars + Descrição completa + 1º Comentário) ---
-        youtube_title = self._build_youtube_shorts_title(hook_headline, title)
+        # --- YOUTUBE SHORTS (Título <= 55 chars sem #Shorts + Descrição SEO + 1º Comentário pergunta) ---
+        youtube_title = self._build_youtube_shorts_title(
+            ai_data.get('youtube_title') or '',
+            hook_headline,
+            title,
+        )
         youtube_description = (
             f"{summary_hook}\n\n"
             f"{summary_body}\n\n"
-            f"📌 Principais pontos desta notícia:\n"
+            f"📌 Principais pontos:\n"
             f"{bullets_block}\n\n"
-            f"📰 Leia a reportagem completa e a análise técnica no portal Um Futuro Próximo:\n"
-            f"🔗 {article_url}\n"
-            f"🌐 Portal completo: {self.portal_base_url}\n"
-            f"📲 Todos os links das matérias: {self.portal_base_url}/links\n\n"
-            f"✍️ Edição e análise: Riccardo Malfer | Um Futuro Próximo\n"
-            f"🔔 Inscreva-se no canal para acompanhar diariamente Inteligência Artificial, "
-            f"Robôs Humanoides, Saúde & Biotec e Startups.\n\n"
+            f"📰 Reportagem completa em {portal_domain}/noticia/{slug}\n"
+            f"✍️ Riccardo Malfer | Um Futuro Próximo\n\n"
             f"{yt_tags_str}"
         )
         if len(youtube_description) > 4900:
             youtube_description = youtube_description[:4895] + "..."
 
         youtube_comment = (
-            f"📰 Sobre esta notícia: {summary_body}\n\n"
-            f"📌 Destaques:\n"
-            f"{bullets_block}\n\n"
-            f"👉 Leia a reportagem completa em: {article_url}\n"
-            f"🌐 Mais notícias no portal: {portal_domain}"
+            f"💬 {comment_cta_question}\n\n"
+            f"Comenta {comment_cta_keyword} aqui embaixo! 👇"
+            if comment_cta_keyword.lower() not in comment_cta_question.lower()
+            else f"💬 {comment_cta_question} 👇"
         )
-        youtube_tags = ['Shorts', cat_name, 'Um Futuro Próximo', 'Tecnologia', 'Inovação'] + [
-            h.lstrip('#') for h in hashtags
+        youtube_tags = [cat_name, 'Um Futuro Próximo', 'Tecnologia', 'Inovação'] + [
+            h.lstrip('#') for h in hashtags[:5]
         ]
 
         # --- X.COM (@umfuturoproximo — Post com link <= 280 chars + versão thread/reply) ---
@@ -260,6 +269,8 @@ class SocialScriptGenerator:
             'hook_headline_marked': hook_headline_marked,
             'subheadline': subheadline,
             'narration_script': narration,
+            'comment_cta_keyword': comment_cta_keyword,
+            'comment_cta_question': comment_cta_question,
             'bullets': bullets[:3],
             'instagram_caption': instagram_caption,
             'tiktok_caption': tiktok_caption,
@@ -291,9 +302,12 @@ TRECHO DA MATÉRIA:
 
 Retorne APENAS um objeto JSON válido com exatamente estas chaves:
 {{
-  "hook_headline": "Manchete-gancho magnética e curta para o topo do vídeo (máximo 68 caracteres, sem emojis, em pt-BR). Envolva entre **asteriscos duplos** apenas 1 ou 2 expressões-chave de maior impacto (2 a 3 palavras cada) para destaque visual verde, ex: O que separa um **protótipo de IA** de um **sistema real** em produção?",
+  "hook_headline": "Manchete-gancho magnética e curta para o topo do vídeo (máximo 62 caracteres, sem emojis, em pt-BR). Envolva entre **asteriscos duplos** apenas 1 ou 2 expressões-chave de maior impacto (2 a 3 palavras cada) para destaque visual verde, ex: O que separa um **protótipo de IA** de um **sistema real** em produção?",
+  "youtube_title": "Título curto para YouTube Shorts (36 a 52 caracteres, SEM hashtags, SEM #Shorts, SEM emojis). Coloque o gancho nas 3 primeiras palavras e coloque EXATAMENTE 1 palavra ou expressão curta em MAIÚSCULAS para destaque (ex.: Por que robôs treinam em GPU antes de andar).",
   "subheadline": "Subtítulo complementar direto de 1 linha (máximo 60 caracteres)",
-  "narration_script": "Roteiro falado natural em português do Brasil com 44 a 56 palavras (cerca de 18 segundos). Comece direto no fato ou número mais surpreendente nos primeiros 2 segundos (sem saudações), desenvolva a virada prática com ritmo jornalístico ágil e encerre de forma enxuta exatamente com: A análise completa está no link da bio.",
+  "comment_cta_keyword": "UMA ÚNICA PALAVRA em MAIÚSCULAS (sem espaços) ligada à notícia para o espectador comentar no final (ex.: GPU, ROBÔ, LOCAL, AGENTE, DADOS, CHIP, SIM)",
+  "comment_cta_question": "Frase curta de encerramento (7 a 13 palavras) pedindo esse comentário de uma palavra no fim do vídeo (ex.: Você rodaria IA no seu PC? Comenta LOCAL.)",
+  "narration_script": "Roteiro falado natural em português do Brasil com 44 a 56 palavras (cerca de 18 a 22 segundos). Comece direto no fato ou número mais surpreendente nos primeiros 2 segundos (sem saudações), NÃO peça para se inscrever no meio, NÃO diga 'link da bio', desenvolva a virada prática com ritmo ágil e encerre exatamente com a frase de comment_cta_question.",
   "bullets": [
     "Destaque factual 1 ultra-conciso para card rápido (40 a 68 caracteres)",
     "Destaque técnico 2 ultra-conciso para card rápido (40 a 68 caracteres)",
@@ -358,24 +372,75 @@ Retorne APENAS um objeto JSON válido com exatamente estas chaves:
         return raw
 
     @staticmethod
-    def _ensure_narration_cta(narration: str, fallback_title: str, fallback_excerpt: str) -> str:
+    def _resolve_comment_cta(
+        ai_keyword: str,
+        ai_question: str,
+        title: str,
+        category_slug: str,
+    ) -> tuple[str, str]:
+        """Garante uma palavra-chave única em MAIÚSCULAS e uma frase curta pedindo comentário de 1 palavra."""
+        kw = re.sub(r'[^A-Za-zÀ-ÿ0-9]', '', (ai_keyword or '').strip().split()[0] if (ai_keyword or '').strip() else '').upper()
+        if not kw or len(kw) < 2 or len(kw) > 14:
+            t_low = (title or '').lower()
+            if any(k in t_low for k in ('robô', 'robo', 'humanoide', 'escada', 'bateria')):
+                kw = 'ROBÔ'
+            elif any(k in t_low for k in ('gpu', 'servidor', 'nuvem', 'local', 'ollama')):
+                kw = 'LOCAL'
+            elif any(k in t_low for k in ('agente', 'mcp', 'protocolo')):
+                kw = 'AGENTE'
+            elif any(k in t_low for k in ('chip', 'cérebro', 'cerebro', 'neural')):
+                kw = 'CHIP'
+            elif any(k in t_low for k in ('vetorial', 'pgvector', 'rag', 'banco', 'dados')):
+                kw = 'DADOS'
+            elif category_slug == 'robos-humanoides':
+                kw = 'ROBÔ'
+            else:
+                kw = 'IA'
+
+        q = re.sub(r'\s+', ' ', (ai_question or '').strip()).strip('"\'')
+        if not q or len(q) < 12 or 'comenta' not in q.lower():
+            if kw == 'ROBÔ':
+                q = 'Você teria um robô desses? Comenta ROBÔ.'
+            elif kw == 'LOCAL':
+                q = 'Você prefere IA no seu PC ou na nuvem? Comenta LOCAL.'
+            elif kw == 'AGENTE':
+                q = 'Você já usa agentes de IA no trabalho? Comenta AGENTE.'
+            elif kw == 'CHIP':
+                q = 'Você usaria essa tecnologia no futuro? Comenta CHIP.'
+            elif kw == 'DADOS':
+                q = 'Você usaria isso no seu projeto? Comenta DADOS.'
+            else:
+                q = f'Você acha que isso muda o mercado? Comenta {kw}.'
+        if not q.endswith(('.', '!', '?')):
+            q += '.'
+        return kw, q
+
+    @staticmethod
+    def _ensure_narration_cta(
+        narration: str,
+        fallback_title: str,
+        fallback_excerpt: str,
+        cta_question: str = '',
+        cta_keyword: str = 'IA',
+    ) -> str:
         txt = re.sub(r'\s+', ' ', narration or '').strip()
         if len(txt.split()) < 16:
             base = f"{fallback_title}. {fallback_excerpt}".strip()
-            txt = base[:310].rsplit(' ', 1)[0].rstrip('.,;: ') + '.'
-        # Substitui eventual encerramento longo legado ("no portal Um Futuro Próximo...") por micro-CTA ágil
+            txt = base[:300].rsplit(' ', 1)[0].rstrip('.,;: ') + '.'
+        # Remove encerramentos legados passivos ("link da bio", "se inscreve") que derrubam retenção no YouTube Shorts
         txt = re.sub(
-            r'Leia a (?:análise|matéria|reportagem) completa no portal Um Futuro Próximo,?\s*com link direto na (?:nossa )?bio\.?',
-            'A análise completa está no link da bio.',
+            r'(?:Leia a (?:análise|matéria|reportagem) completa[^.]*|A análise completa está no link da bio)\.?',
+            '',
             txt,
             flags=re.I,
         ).strip()
         lower = txt.lower()
-        if 'bio' not in lower:
+        if 'comenta' not in lower:
+            ending = (cta_question or f"Comenta {cta_keyword} se você curtiu essa novidade.").strip()
             txt = txt.rstrip(' ')
-            if not txt.endswith(('.', '!', '?')):
+            if txt and not txt.endswith(('.', '!', '?')):
                 txt += '.'
-            txt += " A análise completa está no link da bio."
+            txt = f"{txt} {ending}".strip()
         return txt
 
     @staticmethod
@@ -391,9 +456,8 @@ Retorne APENAS um objeto JSON válido com exatamente estas chaves:
         second = sentences[1] if len(sentences) > 1 else ''
         narration = f"{title}. {lead} {second}".strip()
         words = narration.split()
-        if len(words) > 46:
-            narration = " ".join(words[:45]).rstrip('.,;: ') + '.'
-        narration += " A análise completa está no link da bio."
+        if len(words) > 44:
+            narration = " ".join(words[:43]).rstrip('.,;: ') + '.'
 
         bullets = list(existing_bullets[:3])
         for s in sentences[:4]:
@@ -403,10 +467,13 @@ Retorne APENAS um objeto JSON válido com exatamente estas chaves:
             if short_s and short_s not in bullets:
                 bullets.append(short_s)
 
-        clean_hook = title if len(title) <= 74 else (title[:74].rsplit(' ', 1)[0].rstrip('.,;:- ') or title[:74])
+        clean_hook = title if len(title) <= 62 else (title[:62].rsplit(' ', 1)[0].rstrip('.,;:- ') or title[:62])
         return {
             'hook_headline': clean_hook,
+            'youtube_title': '',
             'subheadline': f"Novo destaque em {category_name}",
+            'comment_cta_keyword': '',
+            'comment_cta_question': '',
             'narration_script': narration,
             'bullets': bullets[:3],
             'caption_hook': title,
@@ -418,16 +485,59 @@ Retorne APENAS um objeto JSON válido com exatamente estas chaves:
         }
 
     @staticmethod
-    def _build_youtube_shorts_title(hook_headline: str, fallback_title: str) -> str:
-        """Monta título magnético para YouTube Shorts (<= 100 chars) terminando com #Shorts."""
-        base = re.sub(r'\s+', ' ', (hook_headline or fallback_title or '').strip())
-        base = re.sub(r'#shorts\b', '', base, flags=re.I).strip(' -|:')
-        suffix = ' #Shorts'
-        max_base = 100 - len(suffix)
-        if len(base) > max_base:
-            cut = base[:max_base].rsplit(' ', 1)[0].rstrip('.,;:- ')
-            base = cut or base[:max_base]
-        return f"{base}{suffix}"
+    def _build_youtube_shorts_title(
+        ai_yt_title: str = '',
+        hook_headline: str = '',
+        fallback_title: str = '',
+        max_chars: int = 55,
+    ) -> str:
+        """
+        Monta título magnético para YouTube Shorts (<= 55 chars), SEM #Shorts e SEM hashtags,
+        com o gancho nas primeiras palavras e 1 palavra-chave em MAIÚSCULAS.
+        """
+        raw = (ai_yt_title or hook_headline or fallback_title or 'Um Futuro Próximo').strip()
+        base = re.sub(r'#\S+', '', raw)
+        base = re.sub(r'\*\*([^*]+)\*\*', r'\1', base)
+        base = re.sub(r'\s+', ' ', base).strip(' -|:•"\'')
+
+        # Se passar do limite, encurta de forma limpa sem deixar preposição/artigo solto no final
+        dangling_end = {
+            'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos',
+            'em', 'no', 'na', 'nos', 'nas', 'para', 'pra', 'por', 'com', 'sem', 'sob', 'sobre',
+            'e', 'ou', 'que', 'se', 'só', 'ao', 'aos', 'à', 'às', 'seu', 'sua', 'seus', 'suas',
+        }
+        if len(base) > max_chars:
+            cut = base[:max_chars].rsplit(' ', 1)[0].rstrip(' .,:;—–-')
+            base = cut or base[:max_chars].rstrip(' .,:;—–-')
+            words_trim = base.split()
+            while len(words_trim) > 3 and words_trim[-1].lower().strip('?!.,:;') in dangling_end:
+                words_trim.pop()
+            base = ' '.join(words_trim).rstrip(' .,:;—–-')
+
+        # Garante exatamente 1 termo forte em MAIÚSCULAS (evita título 100% gritado ou 0% destaque)
+        words = base.split()
+        caps_words = [w for w in words if len(re.sub(r'[^A-Za-zÀ-ÿ]', '', w)) >= 2 and w.isupper()]
+        if not caps_words and words:
+            priority_re = re.compile(
+                r'^(gpu|gpus|ia|rag|mcp|llm|llms|robôs?|humanoides?|produção|local|locais|nuvem|'
+                r'erro|custo|segredo|chip|cérebro|escadas|bateria|baterias|louça|agentes?|dados|evals)$',
+                flags=re.I,
+            )
+            promoted = False
+            for idx, w in enumerate(words):
+                clean_w = re.sub(r'[^A-Za-zÀ-ÿ0-9]', '', w)
+                if priority_re.match(clean_w):
+                    words[idx] = w.upper()
+                    promoted = True
+                    break
+            if not promoted:
+                # Promove a palavra mais longa/significativa da metade final
+                best_idx = max(range(len(words)), key=lambda i: len(re.sub(r'[^A-Za-zÀ-ÿ]', '', words[i])))
+                if len(re.sub(r'[^A-Za-zÀ-ÿ]', '', words[best_idx])) >= 4:
+                    words[best_idx] = words[best_idx].upper()
+            base = ' '.join(words)
+
+        return base[:60].strip()
 
     @staticmethod
     def _x_weighted_len(text: str) -> int:

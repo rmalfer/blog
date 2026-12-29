@@ -435,6 +435,8 @@ def render_progressive_highlight_cards(
     slug: str,
     portal_domain: str = 'umfuturoproximo.com.br',
     social_handle: str = '@umfuturoproximonews',
+    cta_keyword: str = '',
+    cta_question: str = '',
 ) -> Tuple[List[Path], Path]:
     """
     Gera 3 cards individuais estilo Glassmorphism (1080x1920 RGBA, posicionados em x=68..896, y=1014..1198)
@@ -507,18 +509,29 @@ def render_progressive_highlight_cards(
         width=2,
     )
     font_cta_k = _load_font(black=True, size=18)
-    font_cta_m = _load_font(black=True, size=32)
+    font_cta_m = _load_font(black=True, size=34)
     font_cta_s = _load_font(bold=True, size=21)
 
-    cd.text((CARD_X1 + 28, cy1 + 20), "LEIA A ANÁLISE COMPLETA", font=font_cta_k, fill=(*COLOR_EMERALD, 255))
-    cd.text((CARD_X1 + 28, cy1 + 58), portal_domain, font=font_cta_m, fill=(*COLOR_WHITE, 255))
-    handle_clean = social_handle if social_handle.startswith('@') else f"@{social_handle}"
-    cd.text(
-        (CARD_X1 + 28, cy1 + 114),
-        f"Link direto na bio {handle_clean}  →",
-        font=font_cta_s,
-        fill=(198, 212, 206, 255),
-    )
+    kw_clean = re.sub(r'[^A-Za-zÀ-ÿ0-9]', '', (cta_keyword or '').strip()).upper()
+    if kw_clean:
+        cd.text((CARD_X1 + 28, cy1 + 18), "PARTICIPE NOS COMENTÁRIOS", font=font_cta_k, fill=(*COLOR_EMERALD, 255))
+        cd.text((CARD_X1 + 28, cy1 + 54), f'COMENTA "{kw_clean}"', font=font_cta_m, fill=(*COLOR_WHITE, 255))
+        sub_txt = (cta_question or f"Deixe {kw_clean} nos comentários!").strip()
+        sub_lines = _wrap_text(cd, sub_txt, font_cta_s, (CARD_X2 - CARD_X1) - 56)[:2]
+        sy = cy1 + 108
+        for sline in sub_lines:
+            cd.text((CARD_X1 + 28, sy), sline, font=font_cta_s, fill=(198, 212, 206, 255))
+            sy += 27
+    else:
+        cd.text((CARD_X1 + 28, cy1 + 20), "LEIA A ANÁLISE COMPLETA", font=font_cta_k, fill=(*COLOR_EMERALD, 255))
+        cd.text((CARD_X1 + 28, cy1 + 58), portal_domain, font=font_cta_m, fill=(*COLOR_WHITE, 255))
+        handle_clean = social_handle if social_handle.startswith('@') else f"@{social_handle}"
+        cd.text(
+            (CARD_X1 + 28, cy1 + 114),
+            f"Link direto na bio {handle_clean}  →",
+            font=font_cta_s,
+            fill=(198, 212, 206, 255),
+        )
 
     cta_path = out_dir / f"{slug}_cta_toast.png"
     cta_img.save(cta_path, format='PNG')
@@ -556,6 +569,132 @@ def render_reel_cover(
     composed = Image.alpha_composite(fitted, overlay).convert('RGB')
     dest_jpg.parent.mkdir(parents=True, exist_ok=True)
     composed.save(dest_jpg, format='JPEG', quality=93)
+    return dest_jpg
+
+
+def render_youtube_shorts_cover(
+    cover_image_path: Path,
+    headline: str,
+    category_name: str,
+    dest_jpg: Path,
+    headline_marked: str = '',
+    social_handle: str = '@umfuturoproximonews',
+) -> Path:
+    """
+    Gera miniatura (capa) de alta leitura em série para YouTube Shorts (1080x1920, JPG <= 2MB):
+    - Identidade de série reconhecível na aba Shorts, Busca e Sugeridos:
+      moldura esmeralda sutil + pill da editoria + 2 a 3 linhas GIGANTES de alto contraste (74–88px)
+      com destaque verde-esmeralda na palavra-chave.
+    """
+    photo = Image.open(cover_image_path).convert('RGB')
+    base = ImageOps.fit(photo, (VIDEO_W, VIDEO_H), method=Image.Resampling.LANCZOS, centering=(0.5, 0.42)).convert('RGBA')
+
+    # Gradiente forte no topo/centro-alto e base para leitura instantânea mesmo em miniatura pequena
+    grad = Image.new('RGBA', (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(grad)
+    for y in range(VIDEO_H):
+        if y < 220:
+            a = int(195 - (y / 220) * 35)
+        elif y < 1020:
+            t = (y - 220) / 800
+            a = int(160 + 55 * math.sin(t * math.pi))
+        elif y < 1480:
+            t = (y - 1020) / 460
+            a = int(160 - 70 * t)
+        else:
+            t = (y - 1480) / 440
+            a = int(90 + 135 * t)
+        gd.line([(0, y), (VIDEO_W, y)], fill=(8, 12, 10, min(238, max(70, a))))
+
+    composed = Image.alpha_composite(base, grad)
+    draw = ImageDraw.Draw(composed)
+
+    # Faixa superior de série (identidade visual instantânea no grid do canal)
+    draw.rectangle([0, 0, VIDEO_W, 18], fill=(*COLOR_EMERALD, 255))
+
+    # Pill da editoria centralizado
+    cat_label = (category_name or 'TECNOLOGIA').upper()
+    font_cat = _load_font(black=True, size=28)
+    cbox = draw.textbbox((0, 0), cat_label, font=font_cat)
+    tw, th = cbox[2] - cbox[0], cbox[3] - cbox[1]
+    cw, ch = tw + 64, 62
+    cx, cy = (VIDEO_W - cw) // 2, 290
+    draw.rounded_rectangle(
+        [cx, cy, cx + cw, cy + ch],
+        radius=31,
+        fill=(*COLOR_EMERALD, 255),
+    )
+    draw.text(
+        (cx + (cw - tw) // 2 - cbox[0], cy + (ch - th) // 2 - cbox[1]),
+        cat_label,
+        font=font_cat,
+        fill=(*COLOR_BG_DARK, 255),
+    )
+
+    # Texto gigante em 2-3 linhas centralizado para leitura na busca/aba Shorts
+    short_title = re.sub(r'#\S+', '', headline or '').strip()
+    styled_tokens = _parse_highlighted_words(short_title, headline_marked=headline_marked)
+    max_text_w = VIDEO_W - 128
+
+    chosen_font = _load_font(black=True, size=84)
+    styled_lines: List[List[Tuple[str, bool]]] = []
+    for fsize in (88, 80, 72, 64, 56):
+        f_try = _load_font(black=True, size=fsize)
+        wrapped = _wrap_styled_words(draw, styled_tokens, f_try, max_text_w)
+        if len(wrapped) <= 3:
+            chosen_font = f_try
+            styled_lines = wrapped
+            break
+    if not styled_lines:
+        chosen_font = _load_font(black=True, size=56)
+        styled_lines = _wrap_styled_words(draw, styled_tokens, chosen_font, max_text_w)[:4]
+
+    line_h = int(chosen_font.size * 1.18)
+    total_h = len(styled_lines) * line_h
+    start_y = 430 + max(0, (440 - total_h) // 2)
+    space_w = draw.textbbox((0, 0), " ", font=chosen_font)[2]
+
+    hy = start_y
+    for row in styled_lines:
+        # Calcula largura total da linha para centralizar
+        row_w = 0
+        widths = []
+        for idx_w, (w_txt, _) in enumerate(row):
+            wb = draw.textbbox((0, 0), w_txt, font=chosen_font)
+            ww = wb[2] - wb[0]
+            widths.append(ww)
+            row_w += ww + (space_w if idx_w < len(row) - 1 else 0)
+        cursor_x = (VIDEO_W - row_w) // 2
+        for idx_w, (w_txt, is_hi) in enumerate(row):
+            col = (*COLOR_EMERALD, 255) if is_hi else (*COLOR_WHITE, 255)
+            draw.text(
+                (cursor_x, hy),
+                w_txt,
+                font=chosen_font,
+                fill=col,
+                stroke_width=8,
+                stroke_fill=(0, 0, 0, 245),
+            )
+            cursor_x += widths[idx_w] + space_w
+        hy += line_h
+
+    # Assinatura limpa na base
+    brand_font = _load_font(black=True, size=34)
+    brand_txt = "UM FUTURO.PRÓXIMO"
+    bb = draw.textbbox((0, 0), brand_txt, font=brand_font)
+    bw = bb[2] - bb[0]
+    draw.text(
+        ((VIDEO_W - bw) // 2, 1650),
+        brand_txt,
+        font=brand_font,
+        fill=(*COLOR_WHITE, 235),
+        stroke_width=4,
+        stroke_fill=(0, 0, 0, 220),
+    )
+    draw.rounded_rectangle([(VIDEO_W - 140) // 2, 1706, (VIDEO_W + 140) // 2, 1714], radius=4, fill=(*COLOR_EMERALD, 245))
+
+    dest_jpg.parent.mkdir(parents=True, exist_ok=True)
+    composed.convert('RGB').save(dest_jpg, format='JPEG', quality=90, optimize=True)
     return dest_jpg
 
 
@@ -1268,8 +1407,8 @@ def render_animated_news_reel(
     audio_idx = next_idx
 
     vf_complex: List[str] = [
-        # Ken Burns Full-Bleed 1080x1920 suave
-        f"[0:v]zoompan=z='min(zoom+0.00028,1.15)':"
+        # Ken Burns Full-Bleed 1080x1920 com micro punch-in dinâmico nos primeiros 0.5s (Frame 0 vivo)
+        f"[0:v]zoompan=z='if(lt(on,15),1.0+0.005*on,min(1.075+(on-15)*0.00032,1.18))':"
         f"x='iw/2-(iw/zoom/2)+((iw-iw/zoom)*0.20*sin(on/90))':"
         f"y='ih/2-(ih/zoom/2)+((ih-ih/zoom)*0.10*cos(on/110))':"
         f"d={total_frames}:s={VIDEO_W}x{VIDEO_H}:fps=30,setsar=1[vkb]",

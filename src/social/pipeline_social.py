@@ -38,6 +38,7 @@ from .media_builder import (
     render_progressive_highlight_cards,
     render_reel_cover,
     render_vertical_video_from_clip,
+    render_youtube_shorts_cover,
     resolve_article_image,
     synthesize_voice_and_srt,
 )
@@ -51,7 +52,7 @@ from .video_extractor import (
     find_flow_inbox_video,
 )
 from .x_publisher import XPublisher
-from .youtube_publisher import YouTubePublisher
+from .youtube_publisher import YouTubePublisher, compute_next_schedule_slot
 
 logger = logging.getLogger(__name__)
 
@@ -713,6 +714,16 @@ def build_social_assets_for_article(
     cover_jpg = art_out_dir / f"{slug}_cover.jpg"
     render_reel_cover(cover_img_path, frame_png, cover_jpg)
 
+    yt_thumb_jpg = art_out_dir / f"{slug}_yt_thumb.jpg"
+    render_youtube_shorts_cover(
+        cover_image_path=cover_img_path,
+        headline=script_pkg.get('youtube_title') or script_pkg['hook_headline'],
+        category_name=script_pkg['category_name'],
+        dest_jpg=yt_thumb_jpg,
+        headline_marked=script_pkg.get('hook_headline_marked', ''),
+        social_handle=social_handle,
+    )
+
     carousel_slides = render_carousel_slides(
         cover_image_path=cover_img_path,
         script_pkg=script_pkg,
@@ -727,6 +738,8 @@ def build_social_assets_for_article(
         slug=slug,
         portal_domain=portal_domain,
         social_handle=social_handle,
+        cta_keyword=script_pkg.get('comment_cta_keyword', ''),
+        cta_question=script_pkg.get('comment_cta_question', ''),
     )
 
     # Por padrão keep_original_clip_audio=0.0 para impedir silenciamento por trilha com copyright no TikTok
@@ -799,6 +812,7 @@ def build_social_assets_for_article(
         'resolution': f"{final_vid_info['width']}x{final_vid_info['height']}",
         'reel_mp4': str(reel_mp4),
         'cover_jpg': str(cover_jpg),
+        'yt_thumb_jpg': str(yt_thumb_jpg),
         'carousel_slides': [str(p) for p in carousel_slides],
         'caption_instagram_file': str(ig_caption_file),
         'caption_tiktok_file': str(tt_caption_file),
@@ -849,6 +863,7 @@ def run_social_pipeline(
     tiktok_mode: str = 'auto',
     yt_privacy: str = '',
     yt_post_comment: Optional[bool] = None,
+    yt_publish_now: bool = False,
     x_format: str = '',
     x_link_mode: str = '',
     video_override: str = '',
@@ -875,6 +890,9 @@ def run_social_pipeline(
 
     eff_yt_privacy = (yt_privacy or social_cfg.get('youtube_privacy', 'public')).strip().lower()
     eff_yt_comment = bool(social_cfg.get('youtube_post_comment', True)) if yt_post_comment is None else bool(yt_post_comment)
+    eff_yt_schedule = bool(social_cfg.get('youtube_schedule_enabled', True)) and not yt_publish_now and eff_yt_privacy == 'public'
+    yt_schedule_hours = social_cfg.get('youtube_schedule_hours') or ['08:00', '18:00']
+    eff_yt_synthetic = bool(social_cfg.get('youtube_synthetic_media', True))
     x_auto_publish = bool(social_cfg.get('x_auto_publish', False))
     eff_x_format = (x_format or social_cfg.get('x_default_format', 'video')).strip().lower()
     eff_x_link_mode = (x_link_mode or social_cfg.get('x_link_mode', 'inline')).strip().lower()
@@ -896,6 +914,9 @@ def run_social_pipeline(
         on_token_refreshed=lambda updated: update_platform_tokens('tiktok', updated),
     )
     yt_pub = YouTubePublisher()
+    if want_yt and not dry_run and yt_pub.is_configured():
+        if yt_pub.flush_pending_comments(history) > 0:
+            save_social_history(history)
     x_pub = XPublisher(
         client_id=x_tok.get('client_id', ''),
         client_secret=x_tok.get('client_secret', ''),
@@ -949,7 +970,7 @@ def run_social_pipeline(
 
         ig_done = (hist.get('instagram_status') == 'published') or (sr.get('ig_status', '').lower() == 'sim')
         tt_done = (hist.get('tiktok_status') in ('published', 'inbox')) or (sr.get('tt_status', '').lower() in ('sim', 'inbox'))
-        yt_done = (hist.get('youtube_status') in ('published', 'private')) or (sr.get('yt_status', '').lower() in ('sim', 'privado'))
+        yt_done = (hist.get('youtube_status') in ('published', 'scheduled', 'private')) or (sr.get('yt_status', '').lower() in ('sim', 'agendado', 'privado'))
         x_done = (hist.get('x_status') == 'published') or (sr.get('x_status', '').lower() == 'sim')
 
         if not force and not slug:
@@ -1130,6 +1151,12 @@ def run_social_pipeline(
                         item_report['youtube'] = 'skipped_not_authenticated'
                     else:
                         try:
+                            yt_publish_at = (
+                                compute_next_schedule_slot(history, schedule_hours=yt_schedule_hours)
+                                if eff_yt_schedule
+                                else None
+                            )
+                            yt_thumb = Path(manifest['yt_thumb_jpg']) if manifest.get('yt_thumb_jpg') else Path(manifest['cover_jpg'])
                             yt_res = yt_pub.publish_short(
                                 video_path=Path(manifest['reel_mp4']),
                                 title=manifest['script']['youtube_title'],
@@ -1138,31 +1165,42 @@ def run_social_pipeline(
                                 privacy_status=eff_yt_privacy,
                                 post_comment=eff_yt_comment,
                                 comment_text=manifest['script']['youtube_comment'],
+                                publish_at=yt_publish_at,
+                                thumbnail_path=yt_thumb if yt_thumb.exists() else None,
+                                contains_synthetic_media=eff_yt_synthetic,
                             )
                             yt_url = yt_res.get('url', '')
                             yt_privacy_actual = yt_res.get('privacy_status', eff_yt_privacy)
                             yt_pub_at = datetime.now().isoformat()
+                            is_yt_scheduled = yt_privacy_actual == 'scheduled'
                             is_yt_private = yt_privacy_actual == 'private'
-                            hist_entry['youtube_status'] = 'private' if is_yt_private else 'published'
+                            hist_entry['youtube_status'] = 'scheduled' if is_yt_scheduled else ('private' if is_yt_private else 'published')
                             hist_entry['youtube_video_id'] = yt_res.get('video_id', '')
                             hist_entry['youtube_url'] = yt_url
                             hist_entry['youtube_privacy'] = yt_privacy_actual
+                            hist_entry['youtube_thumbnail_status'] = yt_res.get('thumbnail_status', 'skipped')
+                            if yt_res.get('scheduled_publish_at'):
+                                hist_entry['youtube_scheduled_at'] = yt_res['scheduled_publish_at']
+                                if eff_yt_comment and manifest['script'].get('youtube_comment'):
+                                    hist_entry['youtube_pending_comment'] = manifest['script']['youtube_comment']
                             hist_entry['youtube_comment_id'] = yt_res.get('comment_id') or ''
                             hist_entry['youtube_published_at'] = yt_pub_at
                             if sheets_tracker and sr:
                                 sheets_tracker.update_social_status(
                                     sr,
-                                    yt_status='Privado' if is_yt_private else 'Sim',
+                                    yt_status='Agendado' if is_yt_scheduled else ('Privado' if is_yt_private else 'Sim'),
                                     yt_url=yt_url,
                                 )
                             if _is_valid_http_url(yt_url) and not is_yt_private:
                                 sync_article_social_posts_to_supabase(
                                     settings,
                                     s,
-                                    {'youtube': {'url': yt_url, 'status': 'published', 'published_at': yt_pub_at}},
+                                    {'youtube': {'url': yt_url, 'status': 'published', 'published_at': yt_res.get('scheduled_publish_at') or yt_pub_at}},
                                 )
                             item_report['youtube'] = yt_url
                             item_report['youtube_privacy'] = yt_privacy_actual
+                            item_report['youtube_scheduled_at'] = yt_res.get('scheduled_publish_at')
+                            item_report['youtube_thumbnail_status'] = yt_res.get('thumbnail_status')
                             item_report['youtube_locked_private'] = bool(yt_res.get('locked_private_by_audit'))
                             item_report['youtube_comment_status'] = yt_res.get('comment_status', 'skipped')
                             summary['published_youtube'] += 1
@@ -1239,3 +1277,171 @@ def run_social_pipeline(
         hoster.close()
 
     return summary
+
+
+def optimize_existing_youtube_shorts(
+    settings_path: Optional[str] = None,
+    dry_run: bool = False,
+    upload_thumbnails: bool = True,
+) -> Dict[str, Any]:
+    """
+    Otimiza retroativamente os YouTube Shorts já publicados em `data/social/social_history.json`:
+    - Título curto (<= 55 chars), sem '#Shorts' e com 1 palavra-chave em MAIÚSCULAS.
+    - Descrição SEO enxuta com no máximo 3 hashtags.
+    - Declaração oficial `containsSyntheticMedia: True`.
+    - Miniatura (capa) de alta leitura em série via `thumbnails.set` (quando permitido pela conta).
+    - Corrige URLs `watch?v=` salvas no histórico para `/shorts/<id>`.
+    """
+    settings = load_settings(settings_path)
+    social_cfg = settings.get('social', {})
+    portal_url = settings.get('portal', {}).get('base_url', 'https://umfuturoproximo.com.br').rstrip('/')
+    portal_domain = portal_url.replace('https://', '').replace('http://', '')
+    social_handle = social_cfg.get('handle', '@umfuturoproximonews')
+    eff_synthetic = bool(social_cfg.get('youtube_synthetic_media', True))
+
+    history = load_social_history()
+    yt_pub = YouTubePublisher()
+    if not dry_run and not yt_pub.is_configured():
+        raise RuntimeError("YouTube não autenticado. Execute: python main_social.py auth --platform youtube")
+
+    report: Dict[str, Any] = {
+        'total': 0,
+        'updated': 0,
+        'thumbnails_uploaded': 0,
+        'thumbnails_skipped_or_failed': 0,
+        'errors': 0,
+        'items': [],
+    }
+
+    for slug, entry in history.items():
+        if not isinstance(entry, dict):
+            continue
+        vid_id = (entry.get('youtube_video_id') or '').strip()
+        if not vid_id:
+            continue
+
+        report['total'] += 1
+        is_muse = (entry.get('source_origin') == 'externo_muse') or slug.startswith('muse-')
+        meta_path = OUTPUT_DIR / slug / 'metadata.json'
+        meta = {}
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding='utf-8'))
+            except Exception:
+                meta = {}
+        script = meta.get('script') or {}
+
+        raw_hook = script.get('hook_headline') or entry.get('title', '').replace(' (Muse)', '').strip()
+        raw_title = entry.get('title', '').replace(' (Muse)', '').strip()
+        new_title = SocialScriptGenerator._build_youtube_shorts_title(raw_hook, raw_hook, raw_title)
+
+        cat_name = script.get('category_name') or ('Robôs Humanoides' if 'robo' in slug or 'humanoid' in slug or 'escada' in slug else 'Inteligência Artificial')
+        hashtags = script.get('hashtags') or ['#InteligenciaArtificial', '#Tecnologia', '#UmFuturoProximo']
+        yt_tags_str = ' '.join(hashtags[:3])
+
+        if is_muse:
+            new_desc = (
+                f"{raw_title}\n\n"
+                f"🌐 Portal completo: {portal_url}\n"
+                f"✍️ Riccardo Malfer | Um Futuro Próximo\n\n"
+                f"{yt_tags_str}"
+            )
+            new_tags = ['Inteligência Artificial', 'Robótica', 'Tecnologia', 'Um Futuro Próximo']
+        else:
+            bullets = script.get('bullets') or []
+            bullets_block = "\n".join(f"▪ {b}" for b in bullets[:3])
+            summary_body = ''
+            ig_cap = script.get('instagram_caption') or ''
+            ig_paras = [p.strip() for p in ig_cap.split('\n\n') if p.strip()]
+            if len(ig_paras) >= 2:
+                summary_body = ig_paras[1]
+            parts = [raw_hook]
+            if summary_body:
+                parts.append(summary_body)
+            if bullets_block:
+                parts.append(f"📌 Principais pontos:\n{bullets_block}")
+            parts.append(f"📰 Reportagem completa em {portal_domain}/noticia/{slug}\n✍️ Riccardo Malfer | Um Futuro Próximo")
+            parts.append(yt_tags_str)
+            new_desc = "\n\n".join(parts)
+            new_tags = [cat_name, 'Um Futuro Próximo', 'Tecnologia', 'Inovação'] + [h.lstrip('#') for h in hashtags[:5]]
+
+        # Prepara capa 2 linhas de alto impacto
+        yt_thumb_path = OUTPUT_DIR / slug / f"{slug}_yt_thumb.jpg"
+        source_cover: Optional[Path] = None
+        for cand in (
+            OUTPUT_DIR / slug / 'source_cover.jpg',
+            BASE_DIR / 'data' / 'social' / 'flow_prompts' / f"{slug}_reference.png",
+            Path(entry['cover_jpg']) if entry.get('cover_jpg') else None,
+        ):
+            if cand and Path(cand).exists():
+                source_cover = Path(cand)
+                break
+
+        if source_cover and upload_thumbnails:
+            try:
+                render_youtube_shorts_cover(
+                    cover_image_path=source_cover,
+                    headline=new_title,
+                    category_name=cat_name,
+                    dest_jpg=yt_thumb_path,
+                    headline_marked=script.get('hook_headline_marked', ''),
+                    social_handle=social_handle,
+                )
+            except Exception as img_err:
+                logger.warning("Aviso ao renderizar capa YouTube para '%s': %s", slug, img_err)
+
+        item_res: Dict[str, Any] = {
+            'slug': slug,
+            'video_id': vid_id,
+            'new_title': new_title,
+            'title_len': len(new_title),
+            'thumbnail_ready': yt_thumb_path.exists(),
+        }
+
+        if dry_run:
+            item_res['status'] = 'dry_run'
+            report['items'].append(item_res)
+            continue
+
+        try:
+            upd = yt_pub.update_video_metadata(
+                video_id=vid_id,
+                title=new_title,
+                description=new_desc,
+                tags=new_tags,
+                contains_synthetic_media=eff_synthetic,
+            )
+            item_res['status'] = 'updated'
+            item_res['contains_synthetic_media'] = upd.get('contains_synthetic_media')
+            report['updated'] += 1
+
+            # Normaliza URL no histórico para /shorts/<id>
+            entry['youtube_url'] = f"https://www.youtube.com/shorts/{vid_id}"
+            entry['youtube_optimized_at'] = datetime.now().isoformat()
+
+            if upload_thumbnails and yt_thumb_path.exists():
+                try:
+                    yt_pub.set_thumbnail(vid_id, yt_thumb_path)
+                    item_res['thumbnail_status'] = 'uploaded'
+                    entry['youtube_thumbnail_status'] = 'uploaded'
+                    report['thumbnails_uploaded'] += 1
+                except Exception as t_err:
+                    item_res['thumbnail_status'] = f"error: {str(t_err)[:140]}"
+                    entry['youtube_thumbnail_status'] = item_res['thumbnail_status']
+                    report['thumbnails_skipped_or_failed'] += 1
+            else:
+                item_res['thumbnail_status'] = 'skipped'
+                report['thumbnails_skipped_or_failed'] += 1
+
+            history[slug] = entry
+        except Exception as err:
+            logger.error("❌ Falha ao otimizar Short '%s' (%s): %s", slug, vid_id, err)
+            item_res['status'] = f"error: {err}"
+            report['errors'] += 1
+
+        report['items'].append(item_res)
+
+    if not dry_run:
+        save_social_history(history)
+
+    return report

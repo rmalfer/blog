@@ -695,12 +695,58 @@ def collect_tiktok_metrics(
         return [], {}, {'status': 'error', 'label': 'TikTok API v2', 'detail': str(e)[:200]}
 
 
+def _fetch_youtube_analytics_retention(creds, days: int = 90) -> Dict[str, Dict[str, Any]]:
+    """
+    Consulta a YouTube Analytics API v2 (`yt-analytics.readonly`) para obter retenção real
+    por vídeo (`averageViewDuration`, `averageViewPercentage`, `shares`, `subscribersGained`).
+    """
+    if not creds:
+        return {}
+    try:
+        from googleapiclient.discovery import build
+
+        yt_an = build('youtubeAnalytics', 'v2', credentials=creds, cache_discovery=False)
+        end_dt = datetime.now().date()
+        start_dt = end_dt - timedelta(days=days)
+        resp = yt_an.reports().query(
+            ids='channel==MINE',
+            startDate=start_dt.isoformat(),
+            endDate=end_dt.isoformat(),
+            metrics='views,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained',
+            dimensions='video',
+            maxResults=200,
+            sort='-views',
+        ).execute()
+
+        headers = [h.get('name', '') for h in (resp.get('columnHeaders') or [])]
+        by_video: Dict[str, Dict[str, Any]] = {}
+        for row in (resp.get('rows') or []):
+            rec = dict(zip(headers, row))
+            vid = str(rec.get('video') or '').strip()
+            if not vid:
+                continue
+            by_video[vid] = {
+                'views': int(float(rec.get('views') or 0)),
+                'avg_watch_time_sec': round(float(rec.get('averageViewDuration') or 0.0), 1),
+                'watch_through_pct': round(float(rec.get('averageViewPercentage') or 0.0), 1),
+                'likes': int(float(rec.get('likes') or 0)),
+                'comments': int(float(rec.get('comments') or 0)),
+                'shares': int(float(rec.get('shares') or 0)),
+                'subscribers_gained': int(float(rec.get('subscribersGained') or 0)),
+            }
+        return by_video
+    except Exception as e:
+        logger.debug("YouTube Analytics API v2 indisponível ou sem escopo: %s", e)
+        return {}
+
+
 def collect_youtube_metrics(
     channel_url: str,
     articles: List[Dict[str, Any]],
     social_history: Optional[Dict[str, Any]] = None,
+    analytics_creds=None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any]]:
-    """Coleta vídeos e Shorts do canal próprio do YouTube via yt-dlp local (zero API key / zero tokens)."""
+    """Coleta vídeos e Shorts do canal próprio do YouTube via yt-dlp + retenção 48h via YouTube Analytics API v2."""
     clean_base = (channel_url or '').strip().rstrip('/')
     if not clean_base:
         return [], {}, {
@@ -713,6 +759,8 @@ def collect_youtube_metrics(
     posts: List[Dict[str, Any]] = []
     seen_ids = set()
     subscribers: Optional[int] = None
+    yt_retention_by_id = _fetch_youtube_analytics_retention(analytics_creds) if analytics_creds else {}
+    has_yt_analytics = bool(yt_retention_by_id)
 
     try:
         import yt_dlp
@@ -793,6 +841,22 @@ def collect_youtube_metrics(
                             break
 
                 is_short = tab == 'shorts' or (dur is not None and dur <= 65)
+                an_rec = yt_retention_by_id.get(vid_id) or {}
+                avg_watch = float(an_rec.get('avg_watch_time_sec') or 0.0)
+                wt_pct = float(an_rec.get('watch_through_pct') or 0.0)
+                yt_shares = int(an_rec.get('shares') or 0)
+                if an_rec.get('views', 0) > views:
+                    views = int(an_rec['views'])
+
+                repurpose_msg = None
+                if not is_short:
+                    repurpose_msg = f"Recortar destaque de 25s para Reels/TikTok: python main_social.py generate --mode clip --video-url \"{vid_url}\""
+                elif wt_pct > 0:
+                    if wt_pct >= 90.0:
+                        repurpose_msg = f"Retenção 48h excelente ({wt_pct:.0f}% vistos): replicar estilo de abertura e tema!"
+                    elif wt_pct < 65.0:
+                        repurpose_msg = f"Retenção 48h baixa ({wt_pct:.0f}%): revisar Frame 0, gancho nos primeiros 2s e CTA final."
+
                 posts.append({
                     'id': vid_id,
                     'platform': 'youtube',
@@ -807,29 +871,29 @@ def collect_youtube_metrics(
                     'reach_count': views,
                     'likes_count': likes,
                     'comments_count': cmts,
-                    'shares_count': 0,
+                    'shares_count': yt_shares,
                     'saves_count': 0,
-                    'avg_watch_time_sec': 0.0,
-                    'watch_through_pct': 0.0,
-                    'rewatch_ratio': 0.0,
-                    'shares_to_reach_pct': 0.0,
+                    'avg_watch_time_sec': avg_watch,
+                    'watch_through_pct': round(wt_pct, 1),
+                    'rewatch_ratio': round(wt_pct / 100.0, 2) if wt_pct > 100.0 else 0.0,
+                    'shares_to_reach_pct': round((yt_shares / views) * 100, 2) if views > 0 and yt_shares > 0 else 0.0,
                     'saves_to_reach_pct': 0.0,
                     'engagement_rate_pct': er,
                     'insights_available': True,
-                    'repurpose_suggestion': (
-                        f"Recortar destaque de 25s para Reels/TikTok: python main_social.py generate --mode clip --video-url \"{vid_url}\""
-                        if not is_short
-                        else None
-                    ),
+                    'repurpose_suggestion': repurpose_msg,
                 })
 
         total_views = sum(p['views_count'] for p in posts)
         total_likes = sum(p['likes_count'] for p in posts)
         subs_txt = f" • {subscribers} inscritos" if subscribers is not None else ""
+        an_txt = " + Retenção 48h (YouTube Analytics API v2)" if has_yt_analytics else ""
+        shorts_with_ret = [p['watch_through_pct'] for p in posts if p['media_type'] == 'YOUTUBE_SHORT' and p['watch_through_pct'] > 0]
+        avg_shorts_ret = round(sum(shorts_with_ret) / len(shorts_with_ret), 1) if shorts_with_ret else 0.0
         health = {
             'status': 'connected',
             'label': f"YouTube ({handle})",
-            'detail': f"{len(posts)} vídeos sincronizados via yt-dlp local ({total_views} views, {total_likes} likes{subs_txt}).",
+            'detail': f"{len(posts)} vídeos sincronizados ({total_views} views, {total_likes} likes{subs_txt}){an_txt}.",
+            'setup_hint': None if has_yt_analytics else "Execute `python main_intelligence.py auth-google` com a conta do canal YouTube para liberar retenção 48h (% assistido).",
         }
         return posts, {
             'youtube_handle': handle,
@@ -837,6 +901,7 @@ def collect_youtube_metrics(
             'youtube_videos_count': len(posts),
             'youtube_views_total': total_views,
             'youtube_likes_total': total_likes,
+            'youtube_shorts_avg_retention_pct': avg_shorts_ret,
         }, health
     except Exception as e:
         logger.warning("Erro ao coletar YouTube (%s): %s", clean_base, e)
@@ -958,7 +1023,7 @@ def run_own_metrics_collection(settings: Dict[str, Any], store) -> Dict[str, Any
     ig_posts, ig_summary, ig_health = collect_instagram_metrics(articles, social_history)
     tt_posts, tt_summary, tt_health = collect_tiktok_metrics(social_history, articles=articles)
     yt_channel_url = str(intel_cfg.get('youtube_channel_url') or 'https://www.youtube.com/@umfuturoproximonewsletter').strip()
-    yt_posts, yt_summary, yt_health = collect_youtube_metrics(yt_channel_url, articles, social_history)
+    yt_posts, yt_summary, yt_health = collect_youtube_metrics(yt_channel_url, articles, social_history, analytics_creds=creds)
 
     # Garante que se o yt-dlp sofrer rate-limit temporário no TikTok, preserva métricas públicas já coletadas no cache
     prev_state = store.load_state()

@@ -48,6 +48,7 @@ from src.social.oauth_helper import (
 from src.social.pipeline_social import (
     build_social_assets_for_article,
     fetch_supabase_articles,
+    optimize_existing_youtube_shorts,
     run_social_pipeline,
     sync_social_history_to_supabase,
 )
@@ -247,6 +248,7 @@ def cmd_run(args):
         tiktok_mode=args.tiktok_mode,
         yt_privacy=args.yt_privacy or '',
         yt_post_comment=False if args.yt_no_comment else None,
+        yt_publish_now=bool(getattr(args, 'yt_now', False)),
         x_format=args.x_format or '',
         x_link_mode=args.x_link_mode or '',
         video_override=args.video_url or args.video_file or '',
@@ -294,8 +296,10 @@ def cmd_run(args):
             print(f"      ⚠️ TT Erro:   {item['tiktok_error']}")
         if item.get('youtube'):
             yt_extra = f" | privacidade={item.get('youtube_privacy', '-')}" if item.get('youtube_privacy') else ""
+            sched_extra = f" | agendado={item.get('youtube_scheduled_at')}" if item.get('youtube_scheduled_at') else ""
+            thumb_extra = f" | capa={item.get('youtube_thumbnail_status')}" if item.get('youtube_thumbnail_status') else ""
             cmt_extra = f" | comentário={item.get('youtube_comment_status', '-')}" if item.get('youtube_comment_status') else ""
-            print(f"      ▶️ YouTube:   {item['youtube']}{yt_extra}{cmt_extra}")
+            print(f"      ▶️ YouTube:   {item['youtube']}{yt_extra}{sched_extra}{thumb_extra}{cmt_extra}")
             if item.get('youtube_locked_private'):
                 print("      ⚠️ Aviso YouTube: projeto Google Cloud não auditado travou o Short como PRIVADO.")
                 print("         -> Altere para Público em 1 clique no YouTube Studio (studio.youtube.com).")
@@ -543,6 +547,7 @@ def cmd_sync_instagram(args):
         tiktok_mode=args.tiktok_mode,
         yt_privacy=args.yt_privacy or '',
         yt_post_comment=False if args.yt_no_comment else None,
+        yt_publish_now=bool(getattr(args, 'yt_now', False)),
         only_url=args.url,
         dry_run=args.dry_run,
         force=args.force,
@@ -583,6 +588,30 @@ def cmd_sync_instagram(args):
     if not res['items']:
         print("\n   ✅ Nenhum vídeo externo/Muse pendente para publicar.")
     print("=" * 68 + "\n")
+    return 0 if res['errors'] == 0 else 1
+
+
+def cmd_optimize_youtube(args):
+    settings = load_settings(args.config)
+    setup_logging(settings)
+    mode_lbl = "DRY-RUN (PREVIEW)" if args.dry_run else "ATUALIZAÇÃO AO VIVO VIA YOUTUBE API"
+    print(f"\n🚀 OTIMIZANDO YOUTUBE SHORTS JÁ PUBLICADOS — {mode_lbl}...\n")
+    res = optimize_existing_youtube_shorts(
+        settings_path=args.config,
+        dry_run=args.dry_run,
+        upload_thumbnails=not args.no_thumbnails,
+    )
+    print("=" * 72)
+    print(
+        f"▶️ Total: {res['total']} | Atualizados: {res['updated']} | "
+        f"Capas enviadas: {res['thumbnails_uploaded']} | Erros: {res['errors']}"
+    )
+    for it in res['items']:
+        th = f" | capa={it.get('thumbnail_status', '-')}" if it.get('thumbnail_status') else ""
+        syn = f" | IA={it.get('contains_synthetic_media')}" if 'contains_synthetic_media' in it else ""
+        print(f"   • [{it['video_id']}] ({it['title_len']}c) {it['new_title']}")
+        print(f"     status={it['status']}{syn}{th}")
+    print("=" * 72 + "\n")
     return 0 if res['errors'] == 0 else 1
 
 
@@ -627,6 +656,7 @@ def main():
     p_run.add_argument('--tiktok-mode', choices=['auto', 'direct', 'inbox'], default='auto')
     p_run.add_argument('--yt-privacy', choices=['public', 'unlisted', 'private'], default=None, help='Privacidade do YouTube Short (padrão: public)')
     p_run.add_argument('--yt-no-comment', action='store_true', help='Não postar o 1º comentário automático no YouTube Short')
+    p_run.add_argument('--yt-now', action='store_true', help='Publica imediatamente no YouTube em vez de agendar no próximo horário fixo')
     p_run.add_argument('--x-format', choices=['video', 'image', 'text'], default=None, help='Formato no X.com: video (padrão), image ou text')
     p_run.add_argument('--x-link-mode', choices=['inline', 'reply'], default=None, help='Link do portal no X.com: inline (no post principal) ou reply (na resposta)')
     p_run.add_argument('--video-url', default=None)
@@ -704,11 +734,22 @@ def main():
     p_ig_sync.add_argument('--tiktok-mode', choices=['auto', 'direct', 'inbox'], default='auto')
     p_ig_sync.add_argument('--yt-privacy', choices=['public', 'unlisted', 'private'], default=None)
     p_ig_sync.add_argument('--yt-no-comment', action='store_true', help='Não postar 1º comentário automático no YouTube')
+    p_ig_sync.add_argument('--yt-now', action='store_true', help='Publica imediatamente no YouTube em vez de agendar no próximo horário fixo')
     p_ig_sync.add_argument('--url', default=None, help='Filtrar por uma URL específica do Instagram (ex.: https://www.instagram.com/p/Dhazn-evSL4/)')
     p_ig_sync.add_argument('--dry-run', action='store_true', help='Apenas detecta e lista os pendentes sem baixar nem publicar')
     p_ig_sync.add_argument('--force', action='store_true', help='Reprocessa mesmo se já marcado no histórico')
     p_ig_sync.add_argument('--config', default=None)
     p_ig_sync.set_defaults(func=cmd_sync_instagram)
+
+    # optimize-youtube (otimiza retroativamente Shorts já publicados)
+    p_opt_yt = sub.add_parser(
+        'optimize-youtube',
+        help='Otimiza títulos (<=55c sem #Shorts), descrições, flag de IA e capas dos Shorts já publicados no YouTube',
+    )
+    p_opt_yt.add_argument('--dry-run', action='store_true', help='Apenas simula e mostra os novos títulos sem alterar no YouTube')
+    p_opt_yt.add_argument('--no-thumbnails', action='store_true', help='Não tentar enviar miniaturas customizadas via API')
+    p_opt_yt.add_argument('--config', default=None)
+    p_opt_yt.set_defaults(func=cmd_optimize_youtube)
 
     args = parser.parse_args()
     if not args.command:

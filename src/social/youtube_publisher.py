@@ -40,8 +40,21 @@ def compute_next_schedule_slot(
     parsed_slots: List[tuple[int, int]] = []
     for raw in (schedule_hours or ['08:00', '18:00']):
         try:
-            parts = str(raw).strip().split(':')
-            parsed_slots.append((int(parts[0]), int(parts[1]) if len(parts) > 1 else 0))
+            if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+                total_val = int(raw)
+                if 0 <= total_val <= 23:
+                    hh, mm = total_val, 0
+                else:
+                    # PyYAML (YAML 1.1) converte HH:MM sem aspas em minutos sexagesimais (ex.: 08:00 -> 480)
+                    hh, mm = divmod(total_val, 60)
+            else:
+                parts = str(raw).strip().split(':')
+                hh = int(parts[0])
+                mm = int(parts[1]) if len(parts) > 1 else 0
+                if len(parts) == 1 and hh >= 24:
+                    hh, mm = divmod(hh, 60)
+            if 0 <= hh <= 23 and 0 <= mm <= 59:
+                parsed_slots.append((hh, mm))
         except Exception:
             continue
     if not parsed_slots:

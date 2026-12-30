@@ -149,6 +149,27 @@ export interface StrategicRecommendation {
   related_slug?: string | null;
 }
 
+export interface ProductionQueueItem {
+  id: string;
+  source_kind: 'trend_gap' | 'competitor_item' | 'recommendation';
+  topic: string;
+  category_slug: string;
+  suggested_angle: string;
+  evidence: Array<{ source: string; title: string; url?: string; views?: number }>;
+  heat_score?: number;
+  related_slug?: string | null;
+  target_article: boolean;
+  target_social: boolean;
+  publish_mode: 'published' | 'draft';
+  status: 'queued' | 'processing' | 'done' | 'error';
+  queued_at: string;
+  queued_by?: string | null;
+  processed_at?: string | null;
+  result_slug?: string | null;
+  result_article_url?: string | null;
+  error_message?: string | null;
+}
+
 export interface IntelligenceHubState {
   schema_version: string;
   updated_at: string;
@@ -187,4 +208,5 @@ export interface IntelligenceHubState {
   trends: IntelligenceTrendOpportunity[];
   quality_audits: IntelligenceQualityAudit[];
   recommendations: StrategicRecommendation[];
+  production_queue?: ProductionQueueItem[];
 }

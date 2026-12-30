@@ -162,6 +162,7 @@ def _empty_state() -> Dict[str, Any]:
         'trends': [],
         'quality_audits': [],
         'recommendations': [],
+        'production_queue': [],
     }
 
 
@@ -233,6 +234,36 @@ class IntelligenceStore:
                     la['human_approval_status'] = r_approvals[key]['human_approval_status']
                     la['approved_by'] = r_approvals[key].get('approved_by')
                     la['approved_at'] = r_approvals[key].get('approved_at')
+            # Sincroniza fila de produção marcada no painel web (Vercel ou local)
+            r_queue = remote_data.get('production_queue')
+            l_queue = local_data.get('production_queue') or []
+            if isinstance(r_queue, list):
+                r_upd = str(remote_data.get('updated_at') or '')
+                l_upd = str(local_data.get('updated_at') or '')
+                if r_upd >= l_upd:
+                    # Painel remoto é mais recente: adota a lista remota (inclui adições/remoções)
+                    # preservando itens que tenham sido concluídos localmente depois
+                    local_done = {
+                        q['id']: q for q in l_queue
+                        if isinstance(q, dict) and q.get('id') and q.get('status') == 'done'
+                        and str(q.get('processed_at') or '') > r_upd
+                    }
+                    merged_q: List[Dict[str, Any]] = []
+                    for rq in r_queue:
+                        if not isinstance(rq, dict) or not rq.get('id'):
+                            continue
+                        if rq['id'] in local_done:
+                            merged_q.append(local_done[rq['id']])
+                        else:
+                            merged_q.append(rq)
+                    local_data['production_queue'] = merged_q
+                else:
+                    # Local é mais recente: preserva fila local e incorpora novos itens 'queued' remotos
+                    local_ids = {q.get('id') for q in l_queue if isinstance(q, dict)}
+                    for rq in r_queue:
+                        if isinstance(rq, dict) and rq.get('id') and rq['id'] not in local_ids and rq.get('status') == 'queued':
+                            l_queue.append(rq)
+                    local_data['production_queue'] = l_queue
 
         if chosen and isinstance(chosen, dict):
             base.update(chosen)

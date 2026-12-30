@@ -6,12 +6,14 @@ import { useRouter } from 'next/navigation';
 import {
   IntelligenceHubState,
   IntelligenceQualityAudit,
+  ProductionQueueItem,
 } from '@/lib/intelligence-types';
 import {
   ArrowLeft,
   BarChart3,
   Bot,
   CheckCircle,
+  CheckSquare,
   Clock,
   Copy,
   Database,
@@ -20,6 +22,8 @@ import {
   Flame,
   Globe,
   Layers,
+  ListChecks,
+  Play,
   Plus,
   Power,
   Radar,
@@ -27,6 +31,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Square,
   Target,
   Trash2,
   TrendingUp,
@@ -35,7 +40,7 @@ import {
   Zap,
 } from 'lucide-react';
 
-type TabId = 'overview' | 'metrics' | 'competitors' | 'quality' | 'setup';
+type TabId = 'overview' | 'queue' | 'metrics' | 'competitors' | 'quality' | 'setup';
 
 export default function InteligenciaAdminPage() {
   const router = useRouter();
@@ -103,10 +108,10 @@ export default function InteligenciaAdminPage() {
     }
   };
 
-  const triggerScan = async (mode: 'run' | 'metrics' | 'competitors' | 'audit') => {
+  const triggerScan = async (mode: 'run' | 'metrics' | 'competitors' | 'audit' | 'process-queue') => {
     if (!canRunLocalPython) {
       await checkAndLoad();
-      notify('Dados recarregados do Supabase! Para nova varredura zero-token, rode run_intelligence.bat no PC.');
+      notify('Dados recarregados do Supabase! Para nova varredura zero-token, rode run_daily.bat no PC.');
       return;
     }
     const labels = {
@@ -114,6 +119,7 @@ export default function InteligenciaAdminPage() {
       metrics: 'Coletando métricas próprias (Portal + Redes)...',
       competitors: 'Varrendo concorrentes (RSS + YouTube yt-dlp + Google Trends)...',
       audit: 'Auditando artigos, áudio LUFS (FFmpeg) e vídeo (OpenCV)...',
+      'process-queue': 'Processando oportunidades marcadas na fila (Ollama Gemma + Supabase + Social)...',
     };
     setRunningScan(labels[mode]);
     setScanLog(null);
@@ -212,6 +218,70 @@ export default function InteligenciaAdminPage() {
     }
   };
 
+  const handleToggleQueueItem = async (item: Partial<ProductionQueueItem> & { id: string; topic: string }) => {
+    try {
+      const wasQueued = (state?.production_queue || []).some(
+        (q) => q.id === item.id && q.status === 'queued'
+      );
+      const res = await fetch('/api/admin/intelligence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'toggle_queue_item', item }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao atualizar fila');
+      setState(data.state);
+      notify(
+        wasQueued
+          ? `Removido da fila do run_daily: "${item.topic}"`
+          : `✅ Marcado para o run_daily: "${item.topic}"`
+      );
+    } catch (err: any) {
+      alert(err?.message || 'Erro ao atualizar fila de produção.');
+    }
+  };
+
+  const handleUpdateQueueItem = async (
+    id: string,
+    patch: { publish_mode?: 'published' | 'draft'; target_social?: boolean; reset_status?: boolean }
+  ) => {
+    const res = await fetch('/api/admin/intelligence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'update_queue_item', id, ...patch }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setState(data.state);
+    }
+  };
+
+  const handleRemoveQueueItem = async (id: string) => {
+    const res = await fetch('/api/admin/intelligence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'remove_queue_item', id }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setState(data.state);
+      notify('Item removido da fila do run_daily.');
+    }
+  };
+
+  const handleClearDoneQueue = async () => {
+    const res = await fetch('/api/admin/intelligence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'clear_done_queue' }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setState(data.state);
+      notify('Itens concluídos removidos da lista.');
+    }
+  };
+
   const loadSqlMigration = async () => {
     const res = await fetch('/api/admin/intelligence?sql=1');
     if (res.ok) {
@@ -237,6 +307,20 @@ export default function InteligenciaAdminPage() {
   const socialPosts = state?.own_metrics?.social_posts || [];
   const portalArticles = state?.own_metrics?.portal_articles || [];
   const recs = state?.recommendations || [];
+  const productionQueue = state?.production_queue || [];
+
+  const queueMap = useMemo(() => {
+    const m = new Map<string, ProductionQueueItem>();
+    for (const q of productionQueue) {
+      m.set(q.id, q);
+    }
+    return m;
+  }, [productionQueue]);
+
+  const queuedCount = useMemo(
+    () => productionQueue.filter((q) => q.status === 'queued').length,
+    [productionQueue]
+  );
 
   const avgQuality = useMemo(() => {
     if (!audits.length) return 0;
@@ -378,6 +462,7 @@ export default function InteligenciaAdminPage() {
       <div className="flex flex-wrap gap-2 border-b border-neutral-200 pb-3">
         {[
           { id: 'overview', label: 'Visão Geral & Insights', icon: Sparkles, badge: recs.length },
+          { id: 'queue', label: 'Fila run_daily', icon: ListChecks, badge: queuedCount },
           { id: 'metrics', label: 'Métricas & Redes Sociais', icon: BarChart3, badge: socialPosts.length },
           { id: 'competitors', label: 'Concorrentes & Content Gaps', icon: Radar, badge: contentGapsCount },
           { id: 'quality', label: 'Quality Gate & Pontuação Viral', icon: ShieldCheck, badge: audits.length },
@@ -574,16 +659,72 @@ export default function InteligenciaAdminPage() {
                     </div>
                     <div className="pt-2 border-t border-neutral-200/80 text-xs font-bold text-emerald-800 flex items-center justify-between gap-2">
                       <span className="line-clamp-2">👉 {r.action}</span>
-                      {r.related_slug && (
-                        <Link
-                          href={`/noticia/${r.related_slug}`}
-                          target="_blank"
-                          className="shrink-0 text-neutral-500 hover:text-black"
-                          title="Ver matéria"
-                        >
-                          <ExternalLink className="w-4 h-4" />
-                        </Link>
-                      )}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {(r.category === 'content_gap' || r.category === 'repurpose') && (() => {
+                          const linkedTrend =
+                            r.category === 'content_gap'
+                              ? trends.find((t) => `rec-gap-${t.id}` === r.id)
+                              : null;
+                          const qId = linkedTrend ? linkedTrend.id : r.id;
+                          const qState = queueMap.get(qId);
+                          const isQueued = qState?.status === 'queued';
+                          const isDone = qState?.status === 'done';
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleToggleQueueItem({
+                                  id: qId,
+                                  source_kind: linkedTrend ? 'trend_gap' : 'recommendation',
+                                  topic: linkedTrend ? linkedTrend.topic : r.title,
+                                  category_slug: linkedTrend?.category_slug || 'inteligencia-artificial',
+                                  suggested_angle: linkedTrend?.suggested_angle || r.action,
+                                  evidence: linkedTrend?.evidence || [],
+                                  heat_score: linkedTrend?.heat_score,
+                                  related_slug: r.related_slug || null,
+                                  target_article: r.category !== 'repurpose',
+                                  target_social: true,
+                                  publish_mode: 'published',
+                                })
+                              }
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors ${
+                                isQueued
+                                  ? 'bg-emerald-500 text-black'
+                                  : isDone
+                                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                  : 'bg-black text-white hover:bg-neutral-800'
+                              }`}
+                            >
+                              {isQueued ? (
+                                <>
+                                  <CheckSquare className="w-3.5 h-3.5" />
+                                  <span>Na fila run_daily</span>
+                                </>
+                              ) : isDone ? (
+                                <>
+                                  <CheckCircle className="w-3.5 h-3.5" />
+                                  <span>Processado</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Square className="w-3.5 h-3.5" />
+                                  <span>Marcar p/ run_daily</span>
+                                </>
+                              )}
+                            </button>
+                          );
+                        })()}
+                        {r.related_slug && (
+                          <Link
+                            href={`/noticia/${r.related_slug}`}
+                            target="_blank"
+                            className="shrink-0 text-neutral-500 hover:text-black"
+                            title="Ver matéria"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                          </Link>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -637,6 +778,244 @@ export default function InteligenciaAdminPage() {
               {scanLog}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* ABA 1B: FILA DE PRODUÇÃO PARA O RUN_DAILY                             */}
+      {/* ===================================================================== */}
+      {activeTab === 'queue' && (
+        <div className="space-y-6">
+          <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <div className="text-xs font-black uppercase tracking-wider text-emerald-600 flex items-center gap-1.5">
+                  <ListChecks className="w-4 h-4" />
+                  <span>Fila Sincronizada com Supabase → run_daily.bat</span>
+                </div>
+                <h2 className="text-xl font-black text-black">
+                  Oportunidades Marcadas para Produção Automática ({queuedCount} na fila)
+                </h2>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Marque qualquer Content Gap, recomendação ou post viral dos concorrentes. Quando o{' '}
+                  <code className="font-mono bg-neutral-100 px-1 py-0.5 rounded">run_daily.bat</code> rodar no seu PC, ele gera os artigos no Ollama Gemma, hospeda a capa, publica no Supabase e envia para as redes sociais.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {productionQueue.some((q) => q.status === 'done') && (
+                  <button
+                    type="button"
+                    onClick={handleClearDoneQueue}
+                    className="px-3 py-2 text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-lg"
+                  >
+                    Limpar Concluídos
+                  </button>
+                )}
+                {canRunLocalPython && queuedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => triggerScan('process-queue')}
+                    disabled={Boolean(runningScan)}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black uppercase rounded-lg disabled:opacity-50"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Processar Fila Agora ({queuedCount})</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {!canRunLocalPython && queuedCount > 0 && (
+              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-950 font-medium">
+                ☁️ <strong>Sincronizado na nuvem:</strong> você marcou <strong>{queuedCount}</strong> item(ns). Na próxima execução do{' '}
+                <code className="font-mono bg-amber-100 px-1 py-0.5 rounded">run_daily.bat</code> (ou{' '}
+                <code className="font-mono bg-amber-100 px-1 py-0.5 rounded">python main_intelligence.py process-queue</code>) no seu computador, eles serão baixados do Supabase e processados automaticamente.
+              </div>
+            )}
+
+            {productionQueue.length === 0 ? (
+              <div className="p-10 text-center bg-neutral-50 border border-dashed border-neutral-300 rounded-xl space-y-2">
+                <div className="text-sm font-black text-neutral-700">
+                  Nenhuma oportunidade marcada para o run_daily ainda
+                </div>
+                <p className="text-xs text-neutral-500 max-w-md mx-auto">
+                  Vá em <strong>Visão Geral & Insights</strong> ou <strong>Concorrentes & Content Gaps</strong> e clique em{' '}
+                  <strong>&ldquo;Marcar p/ run_daily&rdquo;</strong> nas pautas e vídeos virais que você quiser produzir.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('competitors')}
+                  className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 bg-black text-emerald-400 text-xs font-black uppercase rounded-lg"
+                >
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>Explorar Content Gaps & Virais</span>
+                </button>
+              </div>
+            ) : (
+              <div className="divide-y divide-neutral-200 border border-neutral-200 rounded-xl overflow-hidden">
+                {productionQueue.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                      item.status === 'done'
+                        ? 'bg-emerald-50/40'
+                        : item.status === 'error'
+                        ? 'bg-red-50/40'
+                        : 'bg-white'
+                    }`}
+                  >
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                            item.status === 'queued'
+                              ? 'bg-amber-400 text-black'
+                              : item.status === 'done'
+                              ? 'bg-emerald-500 text-black'
+                              : item.status === 'error'
+                              ? 'bg-red-500 text-white'
+                              : 'bg-neutral-200 text-neutral-700'
+                          }`}
+                        >
+                          {item.status === 'queued'
+                            ? '⏳ Na fila p/ run_daily'
+                            : item.status === 'done'
+                            ? '✅ Processado'
+                            : item.status === 'error'
+                            ? '❌ Erro'
+                            : '⚙️ Processando'}
+                        </span>
+                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 bg-neutral-100 text-neutral-600 rounded">
+                          {item.source_kind === 'trend_gap'
+                            ? 'Content Gap'
+                            : item.source_kind === 'competitor_item'
+                            ? 'Viral Concorrente'
+                            : 'Recomendação'}
+                        </span>
+                        <span className="text-[10px] font-mono uppercase text-neutral-500">
+                          {item.category_slug}
+                        </span>
+                        {typeof item.heat_score === 'number' && (
+                          <span className="text-[10px] font-mono font-black text-amber-700">
+                            Heat {item.heat_score}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="font-black text-sm text-black">{item.topic}</div>
+                      {item.suggested_angle && (
+                        <p className="text-xs text-neutral-600 line-clamp-2">{item.suggested_angle}</p>
+                      )}
+
+                      {item.evidence?.length > 0 && (
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-neutral-500">
+                          {item.evidence.slice(0, 2).map((ev, i) => (
+                            <span key={i} className="truncate max-w-sm">
+                              • <strong>{ev.source}:</strong>{' '}
+                              {ev.url ? (
+                                <a
+                                  href={ev.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="hover:underline text-neutral-700"
+                                >
+                                  {ev.title}
+                                </a>
+                              ) : (
+                                ev.title
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {item.status === 'done' && item.result_slug && (
+                        <div className="pt-1">
+                          <Link
+                            href={`/noticia/${item.result_slug}`}
+                            target="_blank"
+                            className="inline-flex items-center gap-1 text-xs font-black text-emerald-700 hover:underline"
+                          >
+                            <span>Ver matéria gerada (/noticia/{item.result_slug})</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
+                      )}
+
+                      {item.status === 'error' && item.error_message && (
+                        <div className="text-xs text-red-700 font-mono bg-red-100/70 px-2.5 py-1.5 rounded">
+                          {item.error_message}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {item.status === 'queued' && (
+                        <>
+                          {item.target_article && (
+                            <select
+                              value={item.publish_mode}
+                              onChange={(e) =>
+                                handleUpdateQueueItem(item.id, {
+                                  publish_mode: e.target.value as 'published' | 'draft',
+                                })
+                              }
+                              className="px-2.5 py-1.5 text-[11px] font-bold bg-neutral-50 border border-neutral-300 rounded-lg"
+                              title="Modo de publicação no portal"
+                            >
+                              <option value="published">🌐 Publicar direto</option>
+                              <option value="draft">📝 Salvar Rascunho</option>
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateQueueItem(item.id, {
+                                target_social: !item.target_social,
+                              })
+                            }
+                            className={`px-2.5 py-1.5 text-[11px] font-black rounded-lg border transition-colors ${
+                              item.target_social
+                                ? 'bg-pink-50 border-pink-300 text-pink-800'
+                                : 'bg-neutral-50 border-neutral-300 text-neutral-500'
+                            }`}
+                            title="Também gerar e publicar vídeo social (IG/TikTok/YT Shorts)"
+                          >
+                            {item.target_social ? '🎬 + Vídeo Social' : 'Só Artigo'}
+                          </button>
+                        </>
+                      )}
+
+                      {item.status === 'error' && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateQueueItem(item.id, { reset_status: true })}
+                          className="px-2.5 py-1.5 text-[11px] font-black bg-amber-400 hover:bg-amber-300 text-black rounded-lg"
+                        >
+                          Recolocar na fila
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveQueueItem(item.id)}
+                        className="p-2 text-neutral-400 hover:text-red-600 rounded-lg hover:bg-red-50"
+                        title="Remover da fila"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {scanLog && (
+              <div className="bg-neutral-950 text-neutral-200 rounded-xl p-4 font-mono text-xs whitespace-pre-wrap max-h-64 overflow-y-auto">
+                {scanLog}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1027,11 +1406,17 @@ export default function InteligenciaAdminPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {trends.slice(0, 15).map((t) => (
+                {trends.slice(0, 30).map((t) => {
+                  const qState = queueMap.get(t.id);
+                  const isQueued = qState?.status === 'queued';
+                  const isDone = qState?.status === 'done';
+                  return (
                   <div
                     key={t.id}
                     className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
-                      t.already_covered
+                      isQueued
+                        ? 'bg-emerald-50/70 border-emerald-400 ring-1 ring-emerald-400/50'
+                        : t.already_covered
                         ? 'bg-neutral-50 border-neutral-200'
                         : 'bg-amber-50/40 border-amber-300'
                     }`}
@@ -1073,27 +1458,63 @@ export default function InteligenciaAdminPage() {
                         ))}
                       </div>
                     </div>
-                    <div className="pt-2 border-t border-neutral-200/70 flex items-center justify-between text-[11px] font-bold">
-                      <span className="text-neutral-500 uppercase">{t.category_slug}</span>
+                    <div className="pt-2 border-t border-neutral-200/70 flex items-center justify-between gap-2 text-[11px] font-bold">
+                      <span className="text-neutral-500 uppercase truncate">{t.category_slug}</span>
                       {t.matching_article_slug ? (
                         <Link
                           href={`/noticia/${t.matching_article_slug}`}
                           target="_blank"
-                          className="text-emerald-700 hover:underline"
+                          className="text-emerald-700 hover:underline shrink-0"
                         >
                           Ver nossa matéria →
                         </Link>
                       ) : (
-                        <Link
-                          href="/futuroadmin/novo"
-                          className="text-black hover:text-emerald-600"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleQueueItem({
+                              id: t.id,
+                              source_kind: 'trend_gap',
+                              topic: t.topic,
+                              category_slug: t.category_slug || 'inteligencia-artificial',
+                              suggested_angle: t.suggested_angle,
+                              evidence: t.evidence || [],
+                              heat_score: t.heat_score,
+                              target_article: true,
+                              target_social: true,
+                              publish_mode: 'published',
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors shrink-0 ${
+                            isQueued
+                              ? 'bg-emerald-500 text-black'
+                              : isDone
+                              ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                              : 'bg-black text-white hover:bg-neutral-800'
+                          }`}
                         >
-                          Criar pauta →
-                        </Link>
+                          {isQueued ? (
+                            <>
+                              <CheckSquare className="w-3.5 h-3.5" />
+                              <span>Na fila run_daily</span>
+                            </>
+                          ) : isDone ? (
+                            <>
+                              <CheckCircle className="w-3.5 h-3.5" />
+                              <span>Processado</span>
+                            </>
+                          ) : (
+                            <>
+                              <Square className="w-3.5 h-3.5" />
+                              <span>Marcar p/ run_daily</span>
+                            </>
+                          )}
+                        </button>
                       )}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1142,12 +1563,18 @@ export default function InteligenciaAdminPage() {
                     <th className="px-3 py-3">Formato</th>
                     <th className="px-3 py-3 text-right">Views Públicas</th>
                     <th className="px-3 py-3 text-right">Likes / ER%</th>
-                    <th className="px-4 py-3 text-right">Benchmark</th>
+                    <th className="px-3 py-3 text-right">Benchmark</th>
+                    <th className="px-4 py-3 text-center">run_daily</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200">
-                  {filteredCompItems.slice(0, 60).map((it) => (
-                    <tr key={it.url} className="hover:bg-neutral-50">
+                  {filteredCompItems.slice(0, 60).map((it) => {
+                    const compItemId = `comp-item-${it.url.replace(/[^a-zA-Z0-9]/g, '').slice(-28)}`;
+                    const qState = queueMap.get(compItemId);
+                    const isQueued = qState?.status === 'queued';
+                    const isDone = qState?.status === 'done';
+                    return (
+                    <tr key={it.url} className={`hover:bg-neutral-50 ${isQueued ? 'bg-emerald-50/50' : ''}`}>
                       <td className="px-4 py-3 whitespace-nowrap font-bold text-neutral-800">
                         <div>{it.competitor_name}</div>
                         <div className="text-[10px] uppercase text-neutral-400">{it.platform}</div>
@@ -1184,7 +1611,7 @@ export default function InteligenciaAdminPage() {
                       <td className="px-3 py-3 text-right font-mono">
                         {it.likes_count > 0 ? `${it.likes_count.toLocaleString('pt-BR')} (${it.engagement_rate}%)` : '—'}
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <td className="px-3 py-3 text-right whitespace-nowrap">
                         <span
                           className={`px-2 py-0.5 rounded font-mono font-black text-[11px] ${
                             it.benchmark_percentile >= 85
@@ -1197,8 +1624,59 @@ export default function InteligenciaAdminPage() {
                           P{Math.round(it.benchmark_percentile)}
                         </span>
                       </td>
+                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleQueueItem({
+                              id: compItemId,
+                              source_kind: 'competitor_item',
+                              topic: it.title,
+                              category_slug: it.category_slug || 'inteligencia-artificial',
+                              suggested_angle: `Cobertura em português inspirada no destaque de ${it.competitor_name} (${it.platform}): ${it.title}.`,
+                              evidence: [
+                                {
+                                  source: it.competitor_name,
+                                  title: it.title,
+                                  url: it.url,
+                                  views: it.views_count,
+                                },
+                              ],
+                              heat_score: Math.round(it.benchmark_percentile),
+                              target_article: true,
+                              target_social: true,
+                              publish_mode: 'published',
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors ${
+                            isQueued
+                              ? 'bg-emerald-500 text-black'
+                              : isDone
+                              ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                              : 'bg-neutral-900 text-white hover:bg-neutral-700'
+                          }`}
+                        >
+                          {isQueued ? (
+                            <>
+                              <CheckSquare className="w-3.5 h-3.5" />
+                              <span>Na fila</span>
+                            </>
+                          ) : isDone ? (
+                            <>
+                              <CheckCircle className="w-3.5 h-3.5" />
+                              <span>Feito</span>
+                            </>
+                          ) : (
+                            <>
+                              <Square className="w-3.5 h-3.5" />
+                              <span>Marcar</span>
+                            </>
+                          )}
+                        </button>
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -37,6 +37,7 @@ from src.pipeline_supabase import load_settings, setup_logging
 from src.intelligence.competitor_radar import run_competitor_radar
 from src.intelligence.metrics_collector import run_google_analytics_oauth, run_own_metrics_collection
 from src.intelligence.quality_engine import run_quality_audits
+from src.intelligence.queue_processor import process_production_queue
 from src.intelligence.store import IntelligenceStore
 from src.intelligence.strategy_advisor import build_strategic_recommendations
 
@@ -244,6 +245,29 @@ def cmd_add_competitor(args):
     return 0
 
 
+def cmd_process_queue(args):
+    settings = load_settings(args.config)
+    setup_logging(settings)
+
+    print("\n" + "=" * 68)
+    print("🚀 PROCESSANDO FILA DE OPORTUNIDADES MARCADAS NO /futuroadmin")
+    print("=" * 68)
+    rep = process_production_queue(
+        settings=settings,
+        max_items=args.max,
+        dry_run=args.dry_run,
+        local_only=args.local_only,
+        skip_social=args.skip_social,
+    )
+    print(f"   • Encontradas na fila:  {rep['total_queued']}")
+    print(f"   • Processadas agora:    {rep['processed']}")
+    print(f"   • Artigos criados:      {rep['articles_created']}")
+    print(f"   • Vídeos sociais:       {rep['social_triggered']}")
+    print(f"   • Erros:                {rep['errors']}")
+    print("=" * 68 + "\n")
+    return 0 if rep['errors'] == 0 else 1
+
+
 def cmd_auth_google(args):
     cfg_path = Path(args.config) if args.config else Path(__file__).resolve().parent / 'config' / 'settings.yaml'
     if args.ga4_property_id and cfg_path.exists():
@@ -309,6 +333,14 @@ def main():
     p_ga.add_argument('--ga4-property-id', default=None)
     p_ga.add_argument('--config', default=None)
     p_ga.set_defaults(func=cmd_auth_google)
+
+    p_q = sub.add_parser('process-queue', help='Processa oportunidades marcadas no /futuroadmin/inteligencia')
+    p_q.add_argument('--max', type=int, default=3, help='Máximo de itens da fila processados por execução')
+    p_q.add_argument('--dry-run', action='store_true', help='Simula sem publicar no Supabase nem nas redes')
+    p_q.add_argument('--skip-social', action='store_true', help='Gera apenas os artigos no portal, sem vídeo social')
+    p_q.add_argument('--local-only', action='store_true')
+    p_q.add_argument('--config', default=None)
+    p_q.set_defaults(func=cmd_process_queue)
 
     args = parser.parse_args()
     if not args.command:

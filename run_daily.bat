@@ -24,6 +24,13 @@ if %errorlevel% neq 0 (
 )
 
 echo.
+echo [2.5/6] Processando oportunidades marcadas na Fila do AI Content Intelligence...
+python main_intelligence.py process-queue --max 3
+if %errorlevel% neq 0 (
+    echo [AVISO] Fila de oportunidades retornou erro em algum item. Continuando demais etapas...
+)
+
+echo.
 echo [3/6] Verificando novas imagens de capa para envio a Vercel...
 where git >nul 2>nul
 if %errorlevel% equ 0 (

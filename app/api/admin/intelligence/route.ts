@@ -11,6 +11,7 @@ import { Article } from '@/lib/types';
 import {
   IntelligenceCompetitor,
   IntelligenceHubState,
+  ProductionQueueItem,
 } from '@/lib/intelligence-types';
 
 const execFileAsync = promisify(execFile);
@@ -159,6 +160,7 @@ async function buildFallbackLiveState(): Promise<IntelligenceHubState> {
     trends: [],
     quality_audits: [],
     recommendations: [],
+    production_queue: [],
   };
 }
 
@@ -279,6 +281,93 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, state });
     }
 
+    if (action === 'toggle_queue_item') {
+      const raw = body?.item || {};
+      const id = String(raw.id || '').trim();
+      if (!id) {
+        return NextResponse.json({ error: 'ID da oportunidade ausente.' }, { status: 400 });
+      }
+      const currentQueue: ProductionQueueItem[] = Array.isArray(state.production_queue)
+        ? [...state.production_queue]
+        : [];
+      const existingIdx = currentQueue.findIndex((q) => q.id === id);
+
+      if (existingIdx >= 0 && currentQueue[existingIdx].status === 'queued') {
+        currentQueue.splice(existingIdx, 1);
+      } else {
+        const nextItem: ProductionQueueItem = {
+          id,
+          source_kind:
+            raw.source_kind === 'competitor_item' || raw.source_kind === 'recommendation'
+              ? raw.source_kind
+              : 'trend_gap',
+          topic: String(raw.topic || 'Pauta sem título').trim().slice(0, 180),
+          category_slug: String(raw.category_slug || 'inteligencia-artificial').trim(),
+          suggested_angle: String(raw.suggested_angle || '').trim().slice(0, 600),
+          evidence: Array.isArray(raw.evidence) ? raw.evidence.slice(0, 5) : [],
+          heat_score: typeof raw.heat_score === 'number' ? raw.heat_score : undefined,
+          related_slug: raw.related_slug ? String(raw.related_slug).trim() : null,
+          target_article: raw.target_article !== undefined ? Boolean(raw.target_article) : !raw.related_slug,
+          target_social: raw.target_social !== undefined ? Boolean(raw.target_social) : true,
+          publish_mode: raw.publish_mode === 'draft' ? 'draft' : 'published',
+          status: 'queued',
+          queued_at: new Date().toISOString(),
+          queued_by: session.email,
+          processed_at: null,
+          result_slug: null,
+          result_article_url: null,
+          error_message: null,
+        };
+        if (existingIdx >= 0) {
+          currentQueue[existingIdx] = nextItem;
+        } else {
+          currentQueue.unshift(nextItem);
+        }
+      }
+
+      state.production_queue = currentQueue;
+      await saveCloudBridgeState(state);
+      return NextResponse.json({ ok: true, state });
+    }
+
+    if (action === 'update_queue_item') {
+      const id = String(body?.id || '').trim();
+      const currentQueue: ProductionQueueItem[] = Array.isArray(state.production_queue)
+        ? state.production_queue
+        : [];
+      state.production_queue = currentQueue.map((q) => {
+        if (q.id !== id) return q;
+        return {
+          ...q,
+          publish_mode:
+            body?.publish_mode === 'draft' || body?.publish_mode === 'published'
+              ? body.publish_mode
+              : q.publish_mode,
+          target_social:
+            typeof body?.target_social === 'boolean' ? body.target_social : q.target_social,
+          target_article:
+            typeof body?.target_article === 'boolean' ? body.target_article : q.target_article,
+          status: body?.reset_status ? 'queued' : q.status,
+          error_message: body?.reset_status ? null : q.error_message,
+        };
+      });
+      await saveCloudBridgeState(state);
+      return NextResponse.json({ ok: true, state });
+    }
+
+    if (action === 'remove_queue_item') {
+      const id = String(body?.id || '').trim();
+      state.production_queue = (state.production_queue || []).filter((q) => q.id !== id);
+      await saveCloudBridgeState(state);
+      return NextResponse.json({ ok: true, state });
+    }
+
+    if (action === 'clear_done_queue') {
+      state.production_queue = (state.production_queue || []).filter((q) => q.status !== 'done');
+      await saveCloudBridgeState(state);
+      return NextResponse.json({ ok: true, state });
+    }
+
     if (action === 'run_local_scan') {
       if (!isLocalEnvironment()) {
         return NextResponse.json(
@@ -291,17 +380,19 @@ export async function POST(request: Request) {
       }
 
       const mode = String(body?.mode || 'run');
-      const allowedModes = new Set(['run', 'metrics', 'competitors', 'audit']);
+      const allowedModes = new Set(['run', 'metrics', 'competitors', 'audit', 'process-queue']);
       const safeMode = allowedModes.has(mode) ? mode : 'run';
       const scriptPath = path.join(process.cwd(), 'main_intelligence.py');
       const args =
         safeMode === 'run'
           ? [scriptPath, 'run', '--max-competitor-items', '4', '--audit-limit', '60']
+          : safeMode === 'process-queue'
+          ? [scriptPath, 'process-queue', '--max', '5']
           : [scriptPath, safeMode];
 
       const { stdout, stderr } = await execFileAsync('python', args, {
         cwd: process.cwd(),
-        timeout: 180000,
+        timeout: 600000,
         env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
       });
 

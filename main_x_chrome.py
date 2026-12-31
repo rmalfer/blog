@@ -53,9 +53,9 @@ def _print_audit_report(report: dict) -> None:
     print("=" * 74)
     print(f"  • Artigos publicados no blog (Supabase): {report['total_blog_articles']}")
     if report['scraped_profile_posts'] > 0:
-        print(f"  • Posts próprios lidos ao vivo no X:     {report['scraped_profile_posts']}")
+        print(f"  • Posts conferidos no topo do X:         {report['scraped_profile_posts']}")
     else:
-        print("  • Leitura ao vivo no X:                  (modo offline / histórico local)")
+        print("  • Fonte da avaliação:                    Banco (Supabase) + histórico local (instantâneo)")
     print(f"  • Artigos JÁ publicados no X:            {report['published_on_x_count']}")
     if report.get('published_muse_on_x_count', 0) > 0:
         print(f"  • Vídeos Insta/Muse JÁ no X:             {report['published_muse_on_x_count']}")
@@ -149,6 +149,7 @@ def cmd_audit(args) -> int:
             sync_found_to_history=not args.no_sync,
             sync_to_supabase=args.sync_supabase,
             order=args.order,
+            full_scan=getattr(args, 'full_scan', False),
         )
         _print_audit_report(report)
         return 0
@@ -175,7 +176,7 @@ def cmd_publish(args) -> int:
         use_ai=not args.no_ai,
         dry_run=args.dry_run,
         auto_confirm=args.yes,
-        skip_scrape=args.offline or args.skip_scrape,
+        skip_scrape=(not getattr(args, 'sync_x', False)) or args.offline,
         max_scrolls=args.scrolls,
         port=args.port,
         profile_dir=profile_dir,
@@ -191,10 +192,10 @@ def _interactive_menu() -> int:
     print("   Sem tokens • Sem API • Lotes de 3 em 3 • Cadência Humana")
     print("=" * 66)
     print("  [1] Abrir Chrome e fazer Login no X.com (salva sessão local)")
-    print("  [2] Avaliar perfil no X vs Blog (o que já subiu e o que falta)")
-    print("  [3] Publicar lote de 3 artigos (com prévia, revisão e pausas)")
-    print("  [4] Simular lote de 3 artigos (Dry-Run sem postar)")
-    print("  [5] Avaliar rápido offline (Blog vs histórico local, sem Chrome)")
+    print("  [2] Avaliar rápido pelo Banco (Supabase + histórico, instantâneo)")
+    print("  [3] Publicar lote de 3 (consulta o banco e sobe direto no Chrome)")
+    print("  [4] Sincronizar topo do perfil no X (detecta posts manuais recentes)")
+    print("  [5] Simular lote de 3 (Dry-Run sem postar)")
     print("  [0] Sair")
     print("=" * 66)
     choice = input("Escolha uma opção [1-5 / 0]: ").strip()
@@ -210,7 +211,7 @@ def _interactive_menu() -> int:
     if choice == '1':
         return cmd_login(argparse.Namespace(**ns_base))
     if choice == '2':
-        return cmd_audit(argparse.Namespace(**ns_base, offline=False, no_sync=False, sync_supabase=False))
+        return cmd_audit(argparse.Namespace(**ns_base, offline=True, no_sync=False, sync_supabase=False, full_scan=False))
     if choice == '3':
         return cmd_publish(argparse.Namespace(
             **ns_base,
@@ -223,10 +224,12 @@ def _interactive_menu() -> int:
             dry_run=False,
             yes=False,
             offline=False,
-            skip_scrape=False,
+            sync_x=False,
             slugs='',
         ))
     if choice == '4':
+        return cmd_audit(argparse.Namespace(**ns_base, offline=False, no_sync=False, sync_supabase=True, full_scan=False))
+    if choice == '5':
         return cmd_publish(argparse.Namespace(
             **ns_base,
             batch=3,
@@ -238,11 +241,9 @@ def _interactive_menu() -> int:
             dry_run=True,
             yes=False,
             offline=True,
-            skip_scrape=True,
+            sync_x=False,
             slugs='',
         ))
-    if choice == '5':
-        return cmd_audit(argparse.Namespace(**ns_base, offline=True, no_sync=True, sync_supabase=False))
     return 0
 
 
@@ -265,8 +266,9 @@ def build_parser() -> argparse.ArgumentParser:
     # audit
     p_audit = sub.add_parser('audit', help='Avalia o que já foi publicado no X vs o que falta no blog')
     add_common(p_audit)
-    p_audit.add_argument('--offline', action='store_true', help='Não abre o Chrome; usa apenas Supabase + histórico local')
-    p_audit.add_argument('--scrolls', type=int, default=28, help='Quantas rolagens fazer no perfil do X (padrão: 28)')
+    p_audit.add_argument('--offline', action='store_true', help='Usa apenas Banco (Supabase) + histórico local sem abrir o Chrome')
+    p_audit.add_argument('--full-scan', action='store_true', help='Força varredura completa do perfil no X (por padrão para assim que alcança posts já no banco)')
+    p_audit.add_argument('--scrolls', type=int, default=28, help='Limite máximo de rolagens no perfil do X (padrão: 28)')
     p_audit.add_argument('--only-articles', action='store_true', help='Ignorar vídeos externos do Instagram (Muse) e listar só artigos do blog')
     p_audit.add_argument('--order', choices=['newest', 'oldest'], default='newest', help='Ordenação dos pendentes')
     p_audit.add_argument('--no-sync', action='store_true', help='Não atualizar social_history.json com posts encontrados')
@@ -294,8 +296,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_pub.add_argument('--order', choices=['newest', 'oldest'], default='newest', help='Ordem: newest (mais recentes) ou oldest (mais antigos)')
     p_pub.add_argument('--only-articles', action='store_true', help='Publicar apenas artigos do blog (ignorar vídeos do Instagram/Muse)')
     p_pub.add_argument('--slugs', default='', help='Lista opcional de slugs específicos separados por vírgula')
-    p_pub.add_argument('--scrolls', type=int, default=28, help='Rolagens no perfil para auditar antes de postar (padrão: 28)')
-    p_pub.add_argument('--skip-scrape', action='store_true', help='Pula a leitura ao vivo do perfil e confia no histórico local')
+    p_pub.add_argument('--scrolls', type=int, default=28, help='Limite de rolagens caso --sync-x seja usado (padrão: 28)')
+    p_pub.add_argument('--sync-x', action='store_true', help='Faz checagem incremental rápida no topo do X antes de postar (por padrão consulta apenas o banco/histórico)')
     p_pub.add_argument('--offline', action='store_true', help='Modo offline (usado junto com --dry-run)')
     p_pub.add_argument('--no-ai', action='store_true', help='Não usar Ollama local; usa apenas variação determinística')
     p_pub.add_argument('--dry-run', action='store_true', help='Apenas simula e exibe os 3 textos sem publicar')

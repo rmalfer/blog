@@ -345,6 +345,7 @@ def sync_external_instagram_reels(
     only_url: Optional[str] = None,
     dry_run: bool = False,
     force: bool = False,
+    approved_queue: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     Detecta vídeos externos (ex.: Meta Muse) publicados no Instagram e realiza o cross-posting
@@ -396,6 +397,7 @@ def sync_external_instagram_reels(
         'published_youtube': 0,
         'skipped_portal': 0,
         'skipped_up_to_date': 0,
+        'skipped_unapproved': 0,
         'errors': 0,
         'items': [],
     }
@@ -421,6 +423,14 @@ def sync_external_instagram_reels(
         slug = matched_slug or _build_muse_slug(parts['title'], shortcode)
         hist_entry = dict(history.get(slug) or {})
 
+        q_targets: Optional[Dict[str, Any]] = None
+        if approved_queue is not None and not only_url and not force:
+            q_item = approved_queue.get(slug)
+            if not q_item or q_item.get('decision') != 'approved':
+                summary['skipped_unapproved'] += 1
+                continue
+            q_targets = q_item.get('targets') or {}
+
         tt_done = hist_entry.get('tiktok_status') in ('published', 'inbox', 'Sim', 'Inbox')
         yt_done = hist_entry.get('youtube_status') in ('published', 'scheduled', 'private', 'Sim', 'Agendado', 'Privado')
 
@@ -433,8 +443,11 @@ def sync_external_instagram_reels(
             save_social_history(history)
             tt_done = True
 
-        needs_tt = want_tt and (force or not tt_done)
-        needs_yt = want_yt and (force or not yt_done)
+        item_want_tt = want_tt and (True if q_targets is None else bool(q_targets.get('tiktok', True)))
+        item_want_yt = want_yt and (True if q_targets is None else bool(q_targets.get('youtube', True)))
+
+        needs_tt = item_want_tt and (force or not tt_done)
+        needs_yt = item_want_yt and (force or not yt_done)
 
         if not (needs_tt or needs_yt):
             summary['skipped_up_to_date'] += 1

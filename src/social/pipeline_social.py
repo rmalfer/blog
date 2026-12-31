@@ -891,6 +891,7 @@ def run_social_pipeline(
     include_drafts: bool = False,
     dry_run: bool = False,
     force: bool = False,
+    approved_queue: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Executa geração e publicação automatizada nas 4 redes: Instagram, TikTok, YouTube Shorts e X.com."""
     settings = load_settings(settings_path)
@@ -984,22 +985,45 @@ def run_social_pipeline(
         hist = history.get(s, {})
         sr = sheet_rows_by_slug.get(s, {})
 
+        q_priority = 0
+        q_targets: Optional[Dict[str, Any]] = None
+        if approved_queue is not None and not slug and not force:
+            q_item = approved_queue.get(s)
+            if not q_item or q_item.get('decision') != 'approved':
+                continue
+            q_targets = q_item.get('targets') or {}
+            q_priority = int(q_item.get('priority') or 0)
+
+        item_want_ig = want_ig and (True if q_targets is None else bool(q_targets.get('instagram', True)))
+        item_want_tt = want_tt and (True if q_targets is None else bool(q_targets.get('tiktok', True)))
+        item_want_yt = want_yt and (True if q_targets is None else bool(q_targets.get('youtube', True)))
+        item_want_x = want_x and (True if q_targets is None else bool(q_targets.get('x', True)))
+
         ig_done = (hist.get('instagram_status') == 'published') or (sr.get('ig_status', '').lower() == 'sim')
         tt_done = (hist.get('tiktok_status') in ('published', 'inbox')) or (sr.get('tt_status', '').lower() in ('sim', 'inbox'))
         yt_done = (hist.get('youtube_status') in ('published', 'scheduled', 'private')) or (sr.get('yt_status', '').lower() in ('sim', 'agendado', 'privado'))
         x_done = (hist.get('x_status') == 'published') or (sr.get('x_status', '').lower() == 'sim')
 
         if not force and not slug:
-            needs_ig = want_ig and not ig_done
-            needs_tt = want_tt and not tt_done
-            needs_yt = want_yt and not yt_done
-            needs_x = want_x and x_auto_publish and not x_done
+            needs_ig = item_want_ig and not ig_done
+            needs_tt = item_want_tt and not tt_done
+            needs_yt = item_want_yt and not yt_done
+            needs_x = item_want_x and x_auto_publish and not x_done
             if not (needs_ig or needs_tt or needs_yt or needs_x):
                 continue
 
-        candidates.append((art, sr, {'ig': ig_done, 'tt': tt_done, 'yt': yt_done, 'x': x_done}))
-        if len(candidates) >= max_items:
-            break
+        candidates.append((
+            q_priority,
+            str(art.get('published_at') or ''),
+            art,
+            sr,
+            {'ig': ig_done, 'tt': tt_done, 'yt': yt_done, 'x': x_done},
+            {'ig': item_want_ig, 'tt': item_want_tt, 'yt': item_want_yt, 'x': item_want_x},
+        ))
+
+    if approved_queue is not None and not slug:
+        candidates.sort(key=lambda c: (c[0], c[1]), reverse=True)
+    candidates = candidates[:max_items]
 
     sup_cfg = settings.get('supabase', {})
     hoster = PublicMediaHoster(
@@ -1019,7 +1043,7 @@ def run_social_pipeline(
     }
 
     try:
-        for art, sr, done_flags in candidates:
+        for _prio, _pub_at, art, sr, done_flags, want_flags in candidates:
             s = art['slug']
             eff_video_override = video_override or sr.get('video_override', '')
             if not art.get('source_url') and sr.get('source_url'):
@@ -1067,7 +1091,7 @@ def run_social_pipeline(
                     continue
 
                 # --- 1. PUBLICAÇÃO INSTAGRAM ---
-                if want_ig:
+                if want_flags['ig']:
                     if not force and done_flags['ig']:
                         item_report['instagram'] = 'already_published'
                     elif not ig_pub.is_configured():
@@ -1112,7 +1136,7 @@ def run_social_pipeline(
                             summary['errors'] += 1
 
                 # --- 2. PUBLICAÇÃO TIKTOK ---
-                if want_tt:
+                if want_flags['tt']:
                     if not force and done_flags['tt']:
                         item_report['tiktok'] = 'already_published'
                     elif not tt_pub.is_configured():
@@ -1164,7 +1188,7 @@ def run_social_pipeline(
                             summary['errors'] += 1
 
                 # --- 3. PUBLICAÇÃO YOUTUBE SHORTS ---
-                if want_yt:
+                if want_flags['yt']:
                     if not force and done_flags['yt']:
                         item_report['youtube'] = 'already_published'
                     elif not yt_pub.is_configured():
@@ -1230,7 +1254,7 @@ def run_social_pipeline(
                             summary['errors'] += 1
 
                 # --- 4. PUBLICAÇÃO X.COM (@umfuturoproximo) ---
-                if want_x:
+                if want_flags['x']:
                     if not x_auto_publish:
                         logger.info(
                             "📝 X.com em modo documento manual (x_auto_publish=false). Post salvo em %s",

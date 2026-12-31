@@ -34,6 +34,7 @@ import requests
 from ..pipeline_supabase import load_settings
 from .pipeline_social import (
     BASE_DIR,
+    UFP_SOCIAL_COMMENT_RE,
     X_MANUAL_QUEUE_JSON,
     _rebuild_consolidated_x_manual_doc,
     fetch_supabase_articles,
@@ -293,19 +294,63 @@ def pause_if_human_verification_needed(cdp: NativeChromeCDP, context: str = '') 
 # 2. Auditoria do Perfil Real no X.com vs Blog (Supabase) + Fila Local
 # ---------------------------------------------------------------------------
 
+def _extract_x_meta_from_supabase_content(raw_content: str) -> Dict[str, Any]:
+    """Lê os metadados <!-- ufp-social:{...} --> gravados no artigo do Supabase."""
+    if not raw_content:
+        return {}
+    for m in UFP_SOCIAL_COMMENT_RE.finditer(raw_content):
+        try:
+            parsed = json.loads(m.group(1))
+            if isinstance(parsed, dict) and isinstance(parsed.get('x'), dict):
+                return parsed['x']
+        except Exception:
+            pass
+    return {}
+
+
+def _extract_tweet_id_from_url(url: str) -> str:
+    if not url:
+        return ''
+    m = re.search(r'/status/(\d+)', url)
+    return m.group(1) if m else ''
+
+
+def _collect_known_tweet_ids(history: Dict[str, Any], articles: List[Dict[str, Any]]) -> set:
+    """Coleta todos os tweet_ids já conhecidos no histórico local e no Supabase."""
+    known = set()
+    for entry in (history or {}).values():
+        if not isinstance(entry, dict):
+            continue
+        tid = str(entry.get('x_tweet_id') or '').strip() or _extract_tweet_id_from_url(entry.get('x_url') or '')
+        if tid:
+            known.add(tid)
+    for art in (articles or []):
+        x_meta = _extract_x_meta_from_supabase_content(art.get('content') or '')
+        tid = _extract_tweet_id_from_url(x_meta.get('url') or '')
+        if tid:
+            known.add(tid)
+    return known
+
+
 def scrape_profile_posts(
     cdp: NativeChromeCDP,
     handle: str = 'umfuturoproximo',
     max_scrolls: int = 28,
     resolve_tco: bool = True,
+    known_tweet_ids: Optional[set] = None,
+    full_scan: bool = False,
 ) -> List[Dict[str, Any]]:
     """
     Navega até https://x.com/<handle>, rola a timeline suavemente e coleta
-    todos os posts publicados pela conta (texto, links, cards e permalink).
+    os posts publicados pela conta.
+    Em modo incremental (padrão quando `full_scan=False`), para automaticamente
+    assim que encontra 3 posts seguidos já registrados no banco/histórico —
+    evitando rolar centenas de posts antigos.
     """
     clean_handle = handle.strip().lstrip('@')
     profile_url = f"https://x.com/{clean_handle}"
-    print(f"🔎 Analisando posts já publicados em {profile_url} ...")
+    mode_lbl = "varredura completa" if full_scan else "varredura incremental (só novos no topo)"
+    print(f"🔎 Analisando {profile_url} ({mode_lbl})...")
     cdp.navigate(profile_url)
     pause_if_human_verification_needed(cdp, context='perfil X.com')
 
@@ -318,8 +363,11 @@ def scrape_profile_posts(
     time.sleep(random.uniform(1.2, 2.2))
 
     collected: Dict[str, Dict[str, Any]] = {}
+    ordered_ids: List[str] = []
     stagnant_rounds = 0
     last_count = 0
+    known_set = known_tweet_ids or set()
+    stopped_early = False
 
     extract_js = f"""(() => {{
         const targetHandle = {json.dumps(clean_handle.lower())};
@@ -382,6 +430,14 @@ def scrape_profile_posts(
             tid = item.get('tweet_id')
             if tid and tid not in collected:
                 collected[tid] = item
+                ordered_ids.append(tid)
+
+        # Parada inteligente incremental: se os últimos 3 tweets vistos (ignorando 1º fixado) já estão no banco, para!
+        if not full_scan and known_set and len(ordered_ids) >= 3:
+            tail = ordered_ids[1:] if len(ordered_ids) >= 4 else ordered_ids
+            if len(tail) >= 3 and all(tid in known_set for tid in tail[-3:]):
+                stopped_early = True
+                break
 
         cur_count = len(collected)
         if cur_count == last_count:
@@ -426,7 +482,8 @@ def scrape_profile_posts(
         if cache_dirty:
             _save_json_safe(X_TCO_CACHE_PATH, tco_cache)
 
-    print(f"📊 Encontrados {len(posts)} post(s) próprios na timeline de @{clean_handle}.")
+    early_note = " (parada incremental inteligente ao alcançar posts já no banco)" if stopped_early else ""
+    print(f"📊 Lidos {len(posts)} post(s) no topo de @{clean_handle}{early_note}.")
     return posts
 
 
@@ -526,23 +583,33 @@ def evaluate_x_status(
     sync_found_to_history: bool = True,
     sync_to_supabase: bool = False,
     order: str = 'newest',
+    full_scan: bool = False,
 ) -> Dict[str, Any]:
     """
-    Avalia o estado completo entre o Portal (Supabase), a fila local e o perfil real no X.com.
-    Se `cdp` for fornecido, lê a timeline ao vivo no Chrome e sincroniza o que já foi postado.
+    Avalia o estado completo usando o banco (Supabase `ufp-social`) + histórico local
+    como fonte primária (instantâneo mesmo com centenas de artigos).
+    Se `cdp` for fornecido, faz varredura incremental rápida no topo do perfil do X
+    (ou completa com `full_scan=True`) apenas para capturar posts feitos fora do script.
     """
     settings = load_settings(settings_path)
     social_cfg = settings.get('social', {})
     portal_base = settings.get('portal', {}).get('base_url', 'https://umfuturoproximo.com.br').rstrip('/')
     x_handle = (social_cfg.get('x_handle') or '@umfuturoproximo').strip()
 
-    articles = fetch_supabase_articles(settings, limit=200)
+    articles = fetch_supabase_articles(settings, limit=1000)
     history = load_social_history()
     queue = load_x_manual_queue()
+    known_tweet_ids = _collect_known_tweet_ids(history, articles)
 
     scraped_posts: List[Dict[str, Any]] = []
     if cdp is not None:
-        scraped_posts = scrape_profile_posts(cdp, handle=x_handle, max_scrolls=max_scrolls)
+        scraped_posts = scrape_profile_posts(
+            cdp,
+            handle=x_handle,
+            max_scrolls=max_scrolls,
+            known_tweet_ids=known_tweet_ids,
+            full_scan=full_scan,
+        )
 
     published_items: List[Dict[str, Any]] = []
     pending_articles: List[Dict[str, Any]] = []
@@ -560,19 +627,39 @@ def evaluate_x_status(
         article_url = f"{portal_base}/noticia/{slug}"
         q_entry = queue.get(slug) or {}
         h_entry = history.get(slug) or {}
-
-        live_match = _match_item_to_scraped_posts(
-            slug=slug,
-            title=title,
-            prepared_text=q_entry.get('x_post_text') or '',
-            scraped_posts=scraped_posts,
-        ) if scraped_posts else None
-
+        db_x_meta = _extract_x_meta_from_supabase_content(art.get('content') or '')
+        in_supabase_db = bool(
+            db_x_meta.get('status') == 'published' or _extract_tweet_id_from_url(db_x_meta.get('url') or '')
+        )
         in_history = (h_entry.get('x_status') == 'published')
-        x_url = (live_match.get('tweet_url') if live_match else '') or (h_entry.get('x_url') or '')
 
-        if live_match or in_history:
-            source = 'live_and_history' if (live_match and in_history) else ('profile_live' if live_match else 'history')
+        live_match = None
+        if scraped_posts and not (in_supabase_db and in_history):
+            live_match = _match_item_to_scraped_posts(
+                slug=slug,
+                title=title,
+                prepared_text=q_entry.get('x_post_text') or '',
+                scraped_posts=scraped_posts,
+            )
+
+        x_url = (
+            (live_match.get('tweet_url') if live_match else '')
+            or (db_x_meta.get('url') or '')
+            or (h_entry.get('x_url') or '')
+        )
+
+        if live_match or in_supabase_db or in_history:
+            if in_supabase_db and in_history:
+                source = 'supabase_db'
+            elif in_supabase_db:
+                source = 'supabase_db'
+            elif live_match and in_history:
+                source = 'live_and_history'
+            elif live_match:
+                source = 'profile_live'
+            else:
+                source = 'history'
+
             published_items.append({
                 'kind': 'article',
                 'slug': slug,
@@ -581,8 +668,20 @@ def evaluate_x_status(
                 'article_url': article_url,
                 'x_url': x_url,
                 'source': source,
-                'match_reason': live_match.get('_match_reason', '') if live_match else 'social_history',
+                'match_reason': live_match.get('_match_reason', '') if live_match else source,
             })
+
+            # Sincroniza Supabase -> histórico local se o banco já tinha o post
+            if sync_found_to_history and in_supabase_db and not in_history:
+                h_entry.setdefault('title', title)
+                h_entry.setdefault('article_url', article_url)
+                h_entry['x_status'] = 'published'
+                h_entry['x_url'] = db_x_meta.get('url') or ''
+                h_entry['x_tweet_id'] = _extract_tweet_id_from_url(db_x_meta.get('url') or '')
+                h_entry['x_published_at'] = db_x_meta.get('published_at') or datetime.now().isoformat()
+                h_entry['x_detected_via'] = 'supabase_db'
+                history[slug] = h_entry
+                history_changed = True
 
             # Se encontrou no perfil ao vivo e ainda não estava salvo (ou sem URL) no histórico, sincroniza!
             if sync_found_to_history and live_match and (not in_history or not h_entry.get('x_url')):
@@ -698,15 +797,41 @@ def evaluate_x_status(
         except Exception as e:
             logger.debug("Aviso ao reconstruir POSTS_X_MANUAL.md: %s", e)
 
-    # Ordenação dos pendentes (artigos + vídeos do Instagram/Muse unificados por data)
+    # Carrega fila de curadoria social (opt-out para X.com: respeita itens ignorados ou com X desmarcado)
+    social_queue_map: Dict[str, Dict[str, Any]] = {}
+    try:
+        from .queue_store import SocialQueueStore
+        social_queue_map = SocialQueueStore(settings=settings).get_item_map()
+    except Exception:
+        social_queue_map = {}
+
+    def _is_excluded_for_x(item_slug: str) -> bool:
+        qi = social_queue_map.get(item_slug)
+        if not qi:
+            return False
+        if qi.get('decision') == 'skipped':
+            return True
+        targets = qi.get('targets') or {}
+        if targets.get('x') is False:
+            return True
+        return False
+
+    def _queue_priority_for(item_slug: str) -> int:
+        qi = social_queue_map.get(item_slug)
+        return int(qi.get('priority') or 0) if qi else 0
+
+    pending_articles = [it for it in pending_articles if not _is_excluded_for_x(it['slug'])]
+    pending_muse = [it for it in pending_muse if not _is_excluded_for_x(it['slug'])]
+
+    # Ordenação dos pendentes (prioridade da fila primeiro, depois data)
     reverse_sort = (order != 'oldest')
-    pending_articles.sort(key=lambda x: x.get('published_at') or '', reverse=reverse_sort)
-    pending_muse.sort(key=lambda x: x.get('published_at') or '', reverse=reverse_sort)
+    pending_articles.sort(key=lambda x: (_queue_priority_for(x['slug']), x.get('published_at') or ''), reverse=reverse_sort)
+    pending_muse.sort(key=lambda x: (_queue_priority_for(x['slug']), x.get('published_at') or ''), reverse=reverse_sort)
 
     pending_queue = list(pending_articles)
     if include_muse:
         pending_queue.extend(pending_muse)
-        pending_queue.sort(key=lambda x: x.get('published_at') or '', reverse=reverse_sort)
+        pending_queue.sort(key=lambda x: (_queue_priority_for(x['slug']), x.get('published_at') or ''), reverse=reverse_sort)
 
     report = {
         'generated_at': datetime.now().isoformat(timespec='seconds'),
@@ -1259,9 +1384,15 @@ def _wait_for_media_upload_complete(cdp: NativeChromeCDP, is_video: bool = False
     logger.warning("Timeout parcial aguardando preview de mídia; verificando botão de envio.")
 
 
-def _fetch_latest_tweet_url(cdp: NativeChromeCDP, handle: str, expected_snippet: str = '') -> str:
-    """Após publicar, busca o link real do tweet recém-enviado no perfil."""
+def _fetch_latest_tweet_url(
+    cdp: NativeChromeCDP,
+    handle: str,
+    expected_snippet: str = '',
+    known_tweet_ids: Optional[set] = None,
+) -> str:
+    """Após publicar, busca o link real do tweet recém-enviado (ignorando tweets antigos/fixados)."""
     clean_handle = handle.strip().lstrip('@')
+    known_list = list(known_tweet_ids or set())
     try:
         toast_href = cdp.eval_js(
             """(() => {
@@ -1271,47 +1402,56 @@ def _fetch_latest_tweet_url(cdp: NativeChromeCDP, handle: str, expected_snippet:
             await_promise=False,
         )
         if toast_href:
-            if toast_href.startswith('http'):
-                return toast_href
-            return f"https://x.com{toast_href}"
+            full_toast = toast_href if toast_href.startswith('http') else f"https://x.com{toast_href}"
+            tid = _extract_tweet_id_from_url(full_toast)
+            if tid and tid not in (known_tweet_ids or set()):
+                return full_toast
     except Exception:
         pass
 
-    # Fallback: checa o topo do perfil do próprio usuário
-    try:
-        cdp.navigate(f"https://x.com/{clean_handle}")
-        cdp.wait_for_selector('article', timeout=12.0)
-        time.sleep(random.uniform(1.2, 2.0))
-        norm_expected = _normalize_text(expected_snippet)[:40]
-        found = cdp.eval_js(
-            f"""(() => {{
-                const handle = {json.dumps(clean_handle.lower())};
-                const expected = {json.dumps(norm_expected)};
-                const arts = Array.from(document.querySelectorAll('article')).slice(0, 6);
-                let firstOwn = '';
-                for (const a of arts) {{
-                    const lnks = Array.from(a.querySelectorAll('a[href*="/status/"]'));
-                    let m = null;
-                    for (const l of lnks) {{
-                        const href = l.getAttribute('href') || '';
-                        const mm = href.match(/^\\/([^\\/]+)\\/status\\/(\\d+)/);
-                        if (mm) {{ m = mm; break; }}
+    # Checa o topo do perfil (com 1 retry breve caso o X leve alguns segundos para indexar)
+    norm_expected = _normalize_text(expected_snippet)[:40]
+    for attempt in range(2):
+        try:
+            cdp.navigate(f"https://x.com/{clean_handle}")
+            cdp.wait_for_selector('article', timeout=12.0)
+            time.sleep(random.uniform(1.8, 2.8))
+            found = cdp.eval_js(
+                f"""(() => {{
+                    const handle = {json.dumps(clean_handle.lower())};
+                    const expected = {json.dumps(norm_expected)};
+                    const known = new Set({json.dumps(known_list)});
+                    const arts = Array.from(document.querySelectorAll('article')).slice(0, 6);
+                    let firstNew = '';
+                    for (const a of arts) {{
+                        const lnks = Array.from(a.querySelectorAll('a[href*="/status/"]'));
+                        let m = null;
+                        for (const l of lnks) {{
+                            const href = l.getAttribute('href') || '';
+                            const mm = href.match(/^\\/([^\\/]+)\\/status\\/(\\d+)/);
+                            if (mm) {{ m = mm; break; }}
+                        }}
+                        if (!m || m[1].toLowerCase() !== handle) continue;
+                        const tid = m[2];
+                        if (known.has(tid)) continue;
+                        const fullUrl = 'https://x.com/' + m[1] + '/status/' + tid;
+                        if (!firstNew) firstNew = fullUrl;
+                        const txt = (a.innerText || '').toLowerCase();
+                        if (expected && txt.includes(expected.slice(0, 18))) {{
+                            return fullUrl;
+                        }}
                     }}
-                    if (!m || m[1].toLowerCase() !== handle) continue;
-                    const fullUrl = 'https://x.com/' + m[1] + '/status/' + m[2];
-                    if (!firstOwn) firstOwn = fullUrl;
-                    const txt = (a.innerText || '').toLowerCase();
-                    if (expected && txt.includes(expected.slice(0, 18))) {{
-                        return fullUrl;
-                    }}
-                }}
-                return firstOwn;
-            }})()""",
-            await_promise=False,
-        )
-        return str(found or '')
-    except Exception:
-        return ''
+                    return firstNew;
+                }})()""",
+                await_promise=False,
+            )
+            if found:
+                return str(found)
+        except Exception:
+            pass
+        if attempt == 0:
+            time.sleep(3.0)
+    return ''
 
 
 def publish_single_post_via_chrome(
@@ -1320,6 +1460,7 @@ def publish_single_post_via_chrome(
     handle: str = 'umfuturoproximo',
     media_path: Optional[Path] = None,
     reply_text: str = '',
+    known_tweet_ids: Optional[set] = None,
 ) -> Dict[str, Any]:
     """Compõe e publica UM post no X.com usando interações nativas do Chrome."""
     # Abre o compositor de forma natural (botão lateral /compose/post ou navegação)
@@ -1421,7 +1562,12 @@ def publish_single_post_via_chrome(
         pause_if_human_verification_needed(cdp, context='após clicar em postar')
 
     time.sleep(random.uniform(2.0, 3.5))
-    tweet_url = _fetch_latest_tweet_url(cdp, handle=handle, expected_snippet=text[:45])
+    tweet_url = _fetch_latest_tweet_url(
+        cdp,
+        handle=handle,
+        expected_snippet=text[:45],
+        known_tweet_ids=known_tweet_ids,
+    )
     tweet_id = ''
     if tweet_url:
         m = re.search(r'/status/(\d+)', tweet_url)
@@ -1518,7 +1664,7 @@ def publish_batch_to_x(
     use_ai: bool = True,
     dry_run: bool = False,
     auto_confirm: bool = False,
-    skip_scrape: bool = False,
+    skip_scrape: bool = True,
     max_scrolls: int = 28,
     port: int = DEFAULT_DEBUG_PORT,
     profile_dir: Optional[Path] = None,
@@ -1651,6 +1797,7 @@ def publish_batch_to_x(
 
         history = load_social_history()
         queue = load_x_manual_queue()
+        known_ids = _collect_known_tweet_ids(history, [])
         results: List[Dict[str, Any]] = []
         published_count = 0
 
@@ -1667,8 +1814,11 @@ def publish_batch_to_x(
                     handle=x_handle,
                     media_path=entry['media_path'],
                     reply_text=cp.get('reply_text') or '',
+                    known_tweet_ids=known_ids,
                 )
                 x_url = res.get('tweet_url') or ''
+                if res.get('tweet_id'):
+                    known_ids.add(res['tweet_id'])
                 pub_at = res.get('published_at') or datetime.now().isoformat()
 
                 # Salva imediatamente no histórico local

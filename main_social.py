@@ -52,6 +52,7 @@ from src.social.pipeline_social import (
     run_social_pipeline,
     sync_social_history_to_supabase,
 )
+from src.social.queue_store import SocialQueueStore
 from src.social.script_generator import SocialScriptGenerator
 from src.social.tiktok_publisher import TikTokPublisher
 from src.social.x_publisher import XPublisher
@@ -238,6 +239,15 @@ def cmd_run(args):
     settings = load_settings(args.config)
     setup_logging(settings)
 
+    approved_queue = None
+    if getattr(args, 'from_queue', False) and not args.slug and not args.force:
+        qstore = SocialQueueStore(settings=settings)
+        approved_queue = qstore.get_approved_map(source_origin='portal')
+        print(f"📋 Modo Fila Aprovada ativo: {len(approved_queue)} matéria(s) do portal com aval no painel.")
+        if not approved_queue:
+            print("   ℹ️ Nenhuma matéria do portal aprovada em /futuroadmin/social. Nada será publicado agora.\n")
+            return 0
+
     summary = run_social_pipeline(
         settings_path=args.config,
         slug=args.slug,
@@ -260,7 +270,13 @@ def cmd_run(args):
         include_drafts=args.include_drafts,
         dry_run=args.dry_run,
         force=args.force,
+        approved_queue=approved_queue,
     )
+    if not args.dry_run and summary.get('processed', 0) > 0:
+        try:
+            SocialQueueStore(settings=settings).sync_candidates(scan_instagram=False)
+        except Exception:
+            pass
 
     print("\n" + "=" * 64)
     print("📊 RESUMO DA PUBLICAÇÃO SOCIAL (4 REDES — UM FUTURO PRÓXIMO)")
@@ -534,11 +550,44 @@ def cmd_sync_site(args):
     return 0 if res['failed'] == 0 else 1
 
 
+def cmd_sync_queue(args):
+    settings = load_settings(args.config)
+    setup_logging(settings)
+    print("\n📋 SINCRONIZANDO FILA DE CURADORIA SOCIAL (Portal + Instagram/Muse -> Supabase)...\n")
+    store = SocialQueueStore(settings=settings)
+    res = store.sync_candidates(
+        limit_articles=args.limit_articles,
+        limit_ig=args.limit_ig,
+        scan_instagram=not args.no_instagram,
+    )
+    print("=" * 68)
+    print(f"   Total na fila:           {res['total_items']}")
+    print(f"   Novos do Portal:         {res['portal_added']}")
+    print(f"   Reels IG escaneados:     {res['muse_scanned']} (novos Muse: {res['muse_added']})")
+    print(f"   🕒 Pendentes de aval:    {res['pending_count']}")
+    print(f"   ✅ Aprovados na fila:    {res['approved_count']}")
+    print(f"   🚫 Ignorados:            {res['skipped_count']}")
+    if res.get('last_instagram_scan_error'):
+        print(f"   ⚠️ Aviso Instagram:      {res['last_instagram_scan_error']}")
+    print("=" * 68 + "\n")
+    return 0
+
+
 def cmd_sync_instagram(args):
     settings = load_settings(args.config)
     setup_logging(settings)
     mode_label = "DRY-RUN (PREVIEW)" if args.dry_run else "CROSS-POST AUTOMÁTICO"
     print(f"\n🔄 DETECTANDO VÍDEOS EXTERNOS (MUSE) NO INSTAGRAM — {mode_label}...\n")
+
+    approved_queue = None
+    if getattr(args, 'from_queue', False) and not args.url and not args.force:
+        qstore = SocialQueueStore(settings=settings)
+        approved_queue = qstore.get_approved_map(source_origin='muse')
+        print(f"📋 Modo Fila Aprovada ativo: {len(approved_queue)} vídeo(s) do Instagram/Muse com aval no painel.")
+        if not approved_queue:
+            print("   ℹ️ Nenhum vídeo do Instagram/Muse aprovado em /futuroadmin/social. Nada será publicado agora.\n")
+            return 0
+
     res = sync_external_instagram_reels(
         settings_path=args.config,
         platforms=args.platforms,
@@ -551,7 +600,13 @@ def cmd_sync_instagram(args):
         only_url=args.url,
         dry_run=args.dry_run,
         force=args.force,
+        approved_queue=approved_queue,
     )
+    if not args.dry_run and res.get('processed', 0) > 0:
+        try:
+            SocialQueueStore(settings=settings).sync_candidates(scan_instagram=False)
+        except Exception:
+            pass
 
     print("=" * 68)
     print(
@@ -669,6 +724,7 @@ def main():
     p_run.add_argument('--include-drafts', action='store_true')
     p_run.add_argument('--dry-run', action='store_true')
     p_run.add_argument('--force', action='store_true', help='Republica mesmo se já marcado no histórico')
+    p_run.add_argument('--from-queue', action='store_true', help='Publica apenas itens aprovados na fila (/futuroadmin/social)')
     p_run.add_argument('--config', default=None)
     p_run.set_defaults(func=cmd_run)
 
@@ -723,6 +779,17 @@ def main():
     p_sync.add_argument('--config', default=None)
     p_sync.set_defaults(func=cmd_sync_site)
 
+    # sync-queue (atualiza fila de curadoria no Supabase sem publicar)
+    p_sync_q = sub.add_parser(
+        'sync-queue',
+        help='Atualiza a fila de curadoria social (/futuroadmin/social) com novos artigos e Reels do Instagram/Muse',
+    )
+    p_sync_q.add_argument('--limit-articles', type=int, default=45)
+    p_sync_q.add_argument('--limit-ig', type=int, default=25)
+    p_sync_q.add_argument('--no-instagram', action='store_true', help='Não consultar a API do Instagram neste sync')
+    p_sync_q.add_argument('--config', default=None)
+    p_sync_q.set_defaults(func=cmd_sync_queue)
+
     # sync-instagram (cross-post automático de vídeos externos/Muse do Instagram -> TikTok e YouTube Shorts)
     p_ig_sync = sub.add_parser(
         'sync-instagram',
@@ -738,6 +805,7 @@ def main():
     p_ig_sync.add_argument('--url', default=None, help='Filtrar por uma URL específica do Instagram (ex.: https://www.instagram.com/p/Dhazn-evSL4/)')
     p_ig_sync.add_argument('--dry-run', action='store_true', help='Apenas detecta e lista os pendentes sem baixar nem publicar')
     p_ig_sync.add_argument('--force', action='store_true', help='Reprocessa mesmo se já marcado no histórico')
+    p_ig_sync.add_argument('--from-queue', action='store_true', help='Publica apenas vídeos Muse aprovados na fila (/futuroadmin/social)')
     p_ig_sync.add_argument('--config', default=None)
     p_ig_sync.set_defaults(func=cmd_sync_instagram)
 

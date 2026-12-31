@@ -452,6 +452,13 @@ export default function AdminPage() {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
+            href="/futuroadmin/social"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-xs font-extrabold uppercase rounded-lg transition-colors shadow-sm"
+          >
+            <Share2 className="w-4 h-4" />
+            <span>Fila Social</span>
+          </Link>
+          <Link
             href="/futuroadmin/inteligencia"
             className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-black hover:bg-neutral-800 text-emerald-400 text-xs font-extrabold uppercase rounded-lg transition-colors shadow-sm"
           >

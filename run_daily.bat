@@ -52,11 +52,13 @@ if %errorlevel% equ 0 (
 
 echo.
 if exist "data\social_tokens.json" (
-    echo [4/6] Redes Sociais: sincronizando videos externos ^(Muse^) e publicando destaques...
-    python main_social.py sync-instagram --platforms tiktok,youtube --max 5
-    python main_social.py run --max 2
+    echo [4/6] Redes Sociais: atualizando fila de curadoria e publicando itens aprovados...
+    python main_social.py sync-queue
+    python main_social.py sync-instagram --from-queue --platforms tiktok,youtube --max 5
+    python main_social.py run --from-queue --max 2
 ) else (
-    echo [4/6] Redes sociais: data\social_tokens.json ausente. Pulando etapa social.
+    echo [4/6] Redes sociais: data\social_tokens.json ausente. Atualizando fila do portal...
+    python main_social.py sync-queue --no-instagram
 )
 
 echo.

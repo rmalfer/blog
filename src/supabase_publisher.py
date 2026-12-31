@@ -133,6 +133,22 @@ class SupabasePublisher:
         excerpt = condense_lead_excerpt(raw_excerpt, 120, 160)
 
         reading_time = data.get('reading_time') or calculate_reading_time(content)
+        cat_slug = data.get('category_slug', 'inteligencia-artificial')
+        status_val = data.get('status', 'published')
+        raw_image_url = (data.get('image_url') or '').strip()
+
+        # Garante que toda matéria publicada (ou sem imagem local válida) tenha capa hospedada no domínio próprio
+        if status_val == 'published' or not raw_image_url or raw_image_url.startswith('http'):
+            try:
+                from .image_fetcher import ensure_valid_cover_image
+                raw_image_url = ensure_valid_cover_image(
+                    image_url=raw_image_url,
+                    source_url=data.get('source_url'),
+                    slug=slug,
+                    category_slug=cat_slug,
+                )
+            except Exception as img_err:
+                logger.warning("Aviso ao validar capa de '%s': %s", slug, img_err)
 
         payload = {
             'title': title,
@@ -140,8 +156,8 @@ class SupabasePublisher:
             'excerpt': excerpt,
             'content': content,
             'category_name': data.get('category_name', 'Inteligência Artificial'),
-            'category_slug': data.get('category_slug', 'inteligencia-artificial'),
-            'image_url': data.get('image_url') or None,
+            'category_slug': cat_slug,
+            'image_url': raw_image_url or None,
             'source_url': data.get('source_url') or None,
             'author_name': 'Riccardo Malfer',
             'author_role': 'Editor & Especialista em IA',

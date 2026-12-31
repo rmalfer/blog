@@ -59,11 +59,16 @@ HOSTED_CATEGORY_COVERS = {
 
 
 def is_blocked_image_url(img_url: str) -> bool:
-    """Verifica se a URL pertence a um domínio bloqueado ou possui overlay/watermark."""
+    """Verifica se a URL pertence a um domínio bloqueado, possui watermark ou é ícone/badge minúsculo."""
     if not img_url:
         return True
     lower = img_url.lower()
-    if any(marker in lower for marker in ('overlay-base64', 'watermark', 'default_article', 'tit0.png')):
+    blocked_markers = (
+        'overlay-base64', 'watermark', 'default_article', 'tit0.png',
+        'acrobat', 'favicon', 'sprite', 'spacer', 'pixel',
+        '_16.', '_24.', '_32.', '-16x16', '-24x24', '-32x32', '/icons/',
+    )
+    if any(marker in lower for marker in blocked_markers):
         return True
     host = urlparse(img_url).netloc.lower()
     return any(blocked in host for blocked in BLOCKED_IMAGE_DOMAINS)
@@ -79,6 +84,41 @@ def get_hosted_category_cover(category_slug: str, slug: str = '') -> str:
         return covers[0]
     idx = int(hashlib.md5(slug.encode('utf-8')).hexdigest(), 16) % len(covers)
     return covers[idx]
+
+
+def ensure_valid_cover_image(
+    image_url: Optional[str],
+    source_url: Optional[str] = None,
+    slug: str = '',
+    category_slug: str = 'inteligencia-artificial',
+) -> str:
+    """
+    Garante que o artigo SEMPRE tenha uma imagem de capa local válida em public/images/...
+    Rejeita URLs externas 404/hotlink/ícones e faz fallback seguro para capa editorial da categoria.
+    """
+    raw = (image_url or '').strip()
+    if raw.startswith('/images/'):
+        local_path = BASE_DIR / 'public' / raw.lstrip('/')
+        if local_path.exists() and local_path.stat().st_size > 4_000:
+            return raw
+        logger.warning("Capa local ausente/corrompida '%s' para '%s'. Rehospedando...", raw, slug)
+
+    if raw.startswith('http') and not is_blocked_image_url(raw):
+        hosted = download_and_host_image(raw, slug=slug, category_slug=category_slug)
+        if hosted and hosted.startswith('/images/'):
+            return hosted
+
+    if source_url and source_url.startswith('http'):
+        fetched = fetch_main_image(
+            source_url,
+            slug=slug,
+            category_slug=category_slug,
+            host_locally=True,
+        )
+        if fetched and fetched.startswith('/images/'):
+            return fetched
+
+    return get_hosted_category_cover(category_slug, slug)
 
 
 def download_and_host_image(

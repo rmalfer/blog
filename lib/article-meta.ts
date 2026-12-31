@@ -425,9 +425,61 @@ export function embedArticleMeta(
   return `${metaLines.join('\n')}\n${cleanContent}`;
 }
 
+const HOSTED_CATEGORY_COVERS: Record<string, string[]> = {
+  'inteligencia-artificial': Array.from({ length: 10 }, (_, i) => `/images/covers/inteligencia-artificial-${i + 1}.webp`),
+  'robos-humanoides': Array.from({ length: 8 }, (_, i) => `/images/covers/robos-humanoides-${i + 1}.webp`),
+  'saude-biotec': Array.from({ length: 3 }, (_, i) => `/images/covers/saude-biotec-${i + 1}.webp`),
+  'startups-futuro': Array.from({ length: 7 }, (_, i) => `/images/covers/startups-futuro-${i + 1}.webp`),
+};
+
+const INVALID_IMAGE_MARKERS = [
+  'acrobat',
+  'favicon',
+  'sprite',
+  'spacer',
+  'pixel',
+  '_16.',
+  '_24.',
+  '_32.',
+  '-16x16',
+  '-24x24',
+  '-32x32',
+  '/icons/',
+  'overlay-base64',
+  'default_article',
+  'tit0.png',
+];
+
+export function getFallbackCoverUrl(categorySlug?: string | null, slug?: string | null): string {
+  const list =
+    (categorySlug && HOSTED_CATEGORY_COVERS[categorySlug]) ||
+    HOSTED_CATEGORY_COVERS['inteligencia-artificial'];
+  const key = (slug || categorySlug || 'default').trim();
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return list[hash % list.length];
+}
+
+export function resolveSafeCoverUrl(
+  imageUrl?: string | null,
+  categorySlug?: string | null,
+  slug?: string | null
+): string {
+  const raw = (imageUrl || '').trim();
+  if (!raw) return getFallbackCoverUrl(categorySlug, slug);
+  const lower = raw.toLowerCase();
+  if (INVALID_IMAGE_MARKERS.some((m) => lower.includes(m))) {
+    return getFallbackCoverUrl(categorySlug, slug);
+  }
+  return raw;
+}
+
 /**
  * Hidrata um registro bruto de Article vindo do Supabase,
- * populando `categories`, `additional_categories`, `youtube_url`, `social_posts`, `audio_url`, `audio_meta` e limpando o `content`.
+ * populando `categories`, `additional_categories`, `youtube_url`, `social_posts`, `audio_url`, `audio_meta`,
+ * garantindo `image_url` válida e limpando o `content`.
  */
 export function hydrateArticle(article: Article): Article {
   const parsed = parseArticleMeta(article.content || '', article.category_slug);
@@ -457,6 +509,7 @@ export function hydrateArticle(article: Article): Article {
 
   return {
     ...article,
+    image_url: resolveSafeCoverUrl(article.image_url, article.category_slug, article.slug),
     content: parsed.cleanContent,
     additional_categories: additionalCategories,
     categories,

@@ -25,8 +25,10 @@ import { AdSenseSlot } from '@/components/AdSenseSlot';
 import { Sidebar } from '@/components/Sidebar';
 import { ArticleCard } from '@/components/ArticleCard';
 import { YouTubeEmbed } from '@/components/YouTubeEmbed';
+import { SafeCoverImage } from '@/components/SafeCoverImage';
 import {
   getArticleCategories,
+  getFallbackCoverUrl,
   getYouTubeEmbedUrl,
   getYouTubeThumbnailUrl,
   getYouTubeWatchUrl,
@@ -366,8 +368,9 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
           {article.image_url && (!youtubeEmbedUrl || !isVideoThumbnailCover) && (
             <figure className="space-y-2">
               <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-neutral-100 shadow-sm">
-                <img
+                <SafeCoverImage
                   src={article.image_url}
+                  fallbackSrc={getFallbackCoverUrl(article.category_slug, article.slug)}
                   alt={imageAlt}
                   className="w-full h-full object-cover"
                   loading="eager"

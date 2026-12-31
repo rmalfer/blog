@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { Article } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import { generateImageAlt, formatLeadSubtitle } from '@/lib/seo';
-import { getArticleCategories } from '@/lib/article-meta';
+import { getArticleCategories, getFallbackCoverUrl } from '@/lib/article-meta';
+import { SafeCoverImage } from './SafeCoverImage';
 import { Clock, User, Play, Sparkles } from 'lucide-react';
 
 interface ArticleCardProps {
@@ -22,8 +23,9 @@ export function ArticleCard({ article, layout = 'horizontal' }: ArticleCardProps
       <article className="group flex flex-col bg-white border border-neutral-200 rounded-lg overflow-hidden hover:shadow-md transition-all">
         {article.image_url && (
           <Link href={`/noticia/${article.slug}`} className="block relative aspect-[16/9] w-full overflow-hidden bg-neutral-100">
-            <img
+            <SafeCoverImage
               src={article.image_url}
+              fallbackSrc={getFallbackCoverUrl(article.category_slug, article.slug)}
               alt={imageAlt}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               loading="lazy"
@@ -102,8 +104,9 @@ export function ArticleCard({ article, layout = 'horizontal' }: ArticleCardProps
         {article.image_url && (
           <div className="sm:col-span-4 order-1 sm:order-2">
             <Link href={`/noticia/${article.slug}`} className="block relative aspect-[16/10] w-full overflow-hidden rounded-lg bg-neutral-100">
-              <img
+              <SafeCoverImage
                 src={article.image_url}
+                fallbackSrc={getFallbackCoverUrl(article.category_slug, article.slug)}
                 alt={imageAlt}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 loading="lazy"

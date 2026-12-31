@@ -4,7 +4,8 @@ import Image from 'next/image';
 import { Article } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import { generateImageAlt, formatLeadSubtitle } from '@/lib/seo';
-import { getArticleCategories } from '@/lib/article-meta';
+import { getArticleCategories, getFallbackCoverUrl } from '@/lib/article-meta';
+import { SafeCoverImage } from './SafeCoverImage';
 import { Clock, User, Play } from 'lucide-react';
 
 interface HeroStoryProps {
@@ -26,8 +27,9 @@ export function HeroStory({ articles }: HeroStoryProps) {
           <Link href={`/noticia/${mainStory.slug}`} className="block">
             <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg bg-neutral-900 mb-5">
               {mainStory.image_url ? (
-                <img
+                <SafeCoverImage
                   src={mainStory.image_url}
+                  fallbackSrc={getFallbackCoverUrl(mainStory.category_slug, mainStory.slug)}
                   alt={generateImageAlt(mainStory)}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   loading="eager"
@@ -115,8 +117,9 @@ export function HeroStory({ articles }: HeroStoryProps) {
 
                 {story.image_url && (
                   <div className="w-24 h-20 shrink-0 overflow-hidden rounded bg-neutral-100 relative">
-                    <img
+                    <SafeCoverImage
                       src={story.image_url}
+                      fallbackSrc={getFallbackCoverUrl(story.category_slug, story.slug)}
                       alt={story.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       loading="lazy"

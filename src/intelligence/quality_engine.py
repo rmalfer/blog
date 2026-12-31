@@ -286,10 +286,17 @@ def audit_portal_article(
 
     # 8. Imagem e Apresentação (0..5)
     img_url = (article.get('image_url') or '').strip()
-    img_pts = 5.0 if img_url else 0.0
+    img_valid_local = False
+    if img_url.startswith('/images/'):
+        local_img = PUBLIC_DIR / img_url.lstrip('/')
+        img_valid_local = local_img.exists() and local_img.stat().st_size > 4_000
+    img_pts = 5.0 if img_valid_local else (2.0 if img_url else 0.0)
     if not img_url:
         hard_blocks.append('Artigo sem imagem de capa (image_url vazio) — prejudica Google Discover e cards sociais.')
         recommendations.append('Adicionar imagem de capa 16:9 de alta resolução.')
+    elif not img_valid_local:
+        hard_blocks.append(f'Capa externa ou ausente em public/ ({img_url[:60]}) — risco de imagem quebrada na Vercel.')
+        recommendations.append('Hospedar imagem de capa localmente em /images/articles/ ou usar capa editorial /images/covers/.')
 
     total_quality = round(factual_pts + orig_pts + depth_pts + title_pts + struct_pts + seo_pts + rel_pts + img_pts, 1)
 

@@ -37,7 +37,49 @@ STOPWORDS_MULTI = {
     'into', 'about', 'after', 'before', 'over', 'under', 'more', 'than', 'new', 'how', 'why', 'could',
     'says', 'heres', 'here', 'just', 'first', 'most', 'make', 'made', 'using', 'used', 'novo', 'nova',
     'novos', 'novas', 'pode', 'podem', 'entre', 'após', 'contra', 'durante', 'ainda', 'muito', 'todos',
+    # Ruído editorial / cliques / YouTube genérico
+    'introducing', 'insane', 'insanely', 'amazing', 'incredible', 'unbelievable', 'shocking', 'crazy',
+    'watch', 'video', 'videos', 'official', 'trailer', 'episode', 'stories', 'story', 'update', 'updated',
+    'continuously', 'subscribe', 'channel', 'shorts', 'short', 'today', 'yesterday', 'tomorrow', 'world',
+    'fastest', 'biggest', 'best', 'worst', 'next', 'level', 'future', 'real', 'really', 'finally',
+    'fully', 'open-sourced', 'opensource', 'fast', 'faster', 'game', 'games', 'legend', 'guardian',
+    'presenting', 'announcing', 'released', 'release', 'launching', 'launch', 'powered', 'built',
+    'meet', 'check', 'look', 'inside', 'behind', 'scenes', 'demo', 'live', 'stream', 'podcast',
+    'interview', 'review', 'hands-on', 'exclusive', 'breaking', 'report', 'news', 'daily', 'weekly',
+    'sources', 'source', 'kung', 'love', 'like', 'cool', 'epic', 'wild', 'crazy', 'awesome', 'huge',
 }
+
+NOISY_GAP_PATTERNS = [
+    r'^(?:robotics?|ai|tech|science)\s+(?:stories?|news|updates?|videos?|shorts?|weekly|daily)$',
+    r'^(?:introducing|meet|watch|check\s+out|how\s+to|why\s+we)\b',
+    r'\b(?:introducing|insanely\s+fast|continuously\s+updated|fully\s+open[\-\s]?sourced|made\s+game|official\s+video|watch\s+now)\b',
+    r'^(?:unitree|figure|tesla|boston\s+dynamics|openai|google|meta|nvidia)\s+(?:introducing|demo|video|update|shorts?|official)$',
+    r'^(?:control\s+system|intelligent\s+swarm|game\s+physics|legend\s+guardian)$',
+]
+
+
+def _is_noisy_gap_topic(label: str) -> bool:
+    """Retorna True se o tópico for frase genérica de YouTube/menu/clickbait sem substância jornalística."""
+    clean = re.sub(r'\s+', ' ', (label or '').strip())
+    if len(clean) < 4:
+        return True
+    low = clean.lower()
+    if low in STOPWORDS_MULTI:
+        return True
+    for pat in NOISY_GAP_PATTERNS:
+        if re.search(pat, low, flags=re.I):
+            return True
+    words = [w for w in re.findall(r'[a-záàâãéêíóôõúç0-9\-]+', low) if w]
+    if not words:
+        return True
+    # Rejeita frases compostas apenas por stopwords/ruído
+    meaningful = [w for w in words if w not in STOPWORDS_MULTI and len(w) >= 2]
+    if not meaningful:
+        return True
+    # Rejeita palavra única muito curta ou puramente numérica
+    if len(words) == 1 and (len(words[0]) < 4 or words[0].isdigit()):
+        return True
+    return False
 
 TECH_ENTITY_PATTERNS = [
     r'\b(?:OpenAI|Anthropic|Claude|ChatGPT|GPT-\d+(?:\.\d+)?|Gemini|DeepMind|Google|NVIDIA|Meta|Llama|Mistral|xAI|Grok|DeepSeek|Qwen|Microsoft|Apple)\b',
@@ -66,14 +108,14 @@ def _extract_keywords_zero_token(text: str, max_kw: int = 6) -> List[str]:
         kw_extractor = yake.KeywordExtractor(lan=lang, n=2, dedupLim=0.7, top=max_kw)
         for kw, _score in kw_extractor.extract_keywords(clean):
             kw_clean = kw.strip()
-            if len(kw_clean) >= 4 and kw_clean.lower() not in STOPWORDS_MULTI:
+            if not _is_noisy_gap_topic(kw_clean):
                 if kw_clean.lower() not in {x.lower() for x in found}:
                     found.append(kw_clean)
             if len(found) >= max_kw:
                 break
     except Exception:
         words = re.findall(r'\b[A-Za-zÀ-ÿ0-9\-]{4,}\b', clean)
-        counts = Counter(w for w in words if w.lower() not in STOPWORDS_MULTI)
+        counts = Counter(w for w in words if not _is_noisy_gap_topic(w))
         for w, _ in counts.most_common(max_kw):
             if w.lower() not in {x.lower() for x in found}:
                 found.append(w)
@@ -446,7 +488,7 @@ def detect_trends_and_content_gaps(
     for it in competitor_items:
         for kw in (it.get('keywords') or [])[:4]:
             norm = kw.strip()
-            if len(norm) < 3 or norm.lower() in STOPWORDS_MULTI:
+            if _is_noisy_gap_topic(norm):
                 continue
             key = norm.lower()
             b = topic_buckets.setdefault(

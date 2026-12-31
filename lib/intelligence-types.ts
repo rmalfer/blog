@@ -52,6 +52,7 @@ export interface AuditFinding {
 
 export interface IntelligenceQualityAudit {
   article_id?: string | null;
+  article_status?: string;
   slug: string;
   title: string;
   category_slug?: string;
@@ -151,11 +152,12 @@ export interface StrategicRecommendation {
 
 export interface ProductionQueueItem {
   id: string;
-  source_kind: 'trend_gap' | 'competitor_item' | 'recommendation';
+  source_kind: 'trend_gap' | 'competitor_item' | 'recommendation' | 'quality_optimize';
   topic: string;
   category_slug: string;
   suggested_angle: string;
   evidence: Array<{ source: string; title: string; url?: string; views?: number }>;
+  findings?: AuditFinding[];
   heat_score?: number;
   related_slug?: string | null;
   target_article: boolean;

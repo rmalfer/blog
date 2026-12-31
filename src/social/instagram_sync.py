@@ -234,22 +234,14 @@ def _fetch_tiktok_existing_titles(handle: str = '@umfuturoproximonews') -> List[
     titles: List[str] = []
     clean_handle = handle if handle.startswith('@') else f'@{handle}'
 
-    # 1. Tentativa ao vivo via yt-dlp (flat-playlist rápido, sem baixar vídeos)
+    # 1. Tentativa ao vivo via yt-dlp com cache curto compartilhado (evita HTTP 429 no run_daily)
     try:
-        import yt_dlp
-        opts = {
-            'quiet': True,
-            'no_warnings': True,
-            'extract_flat': True,
-            'playlistend': 30,
-            'socket_timeout': 10,
-        }
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(f'https://www.tiktok.com/{clean_handle}', download=False)
-            for entry in (info or {}).get('entries') or []:
-                t = (entry.get('title') or entry.get('description') or '').strip()
-                if t:
-                    titles.append(_norm_compare_title(t))
+        from .tiktok_cache import fetch_tiktok_public_entries_cached
+
+        for entry in fetch_tiktok_public_entries_cached(handle=clean_handle, max_entries=30, ttl_minutes=45):
+            t = (entry.get('title') or entry.get('description') or '').strip()
+            if t:
+                titles.append(_norm_compare_title(t))
     except Exception as e:
         logger.debug("Aviso ao consultar perfil TikTok via yt-dlp para dedup: %s", e)
 

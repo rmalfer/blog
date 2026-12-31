@@ -83,9 +83,11 @@ EDITORIAL_BLUEPRINTS = [
 
 ANTI_CLICHE_RULES = (
     "REGRAS DE QUALIDADE E ORIGINALIDADE EDITORIAL:\n"
-    "- PROIBIDO usar clichês típicos de IA como: 'não é apenas X, mas Y', 'não foi apenas X', "
+    "- PROIBIDO usar clichês típicos de IA como: 'não é apenas', 'não foi apenas', "
     "'choque sísmico', 'lembrete brutal', 'ponto de inflexão', 'cenário em constante evolução', "
-    "'divisor de águas' ou subtítulos genéricos como 'Perspectivas Futuras e o Ecossistema'.\n"
+    "'divisor de águas', 'revolucionar o mercado', 'no mundo acelerado de hoje', "
+    "'o futuro já chegou', 'mudança de paradigma', 'sem precedentes na história' "
+    "ou subtítulos genéricos como 'Perspectivas Futuras e o Ecossistema'.\n"
     "- Escreva com naturalidade jornalística em português do Brasil, variando o ritmo das frases e ancorando "
     "as afirmações em fatos concretos, nomes de modelos, métricas, limitações e contexto prático.\n"
     "- NÃO inclua tag <h1> nem blocos markdown (```html). Retorne apenas HTML semântico limpo."
@@ -314,3 +316,108 @@ class OllamaClient:
         except Exception as e:
             logger.error("Erro ao gerar artigo para '%s': %s", title, e)
             return None
+
+    def generate_editorial_headline(
+        self,
+        topic: str,
+        briefing: str = '',
+        category_name: str = '',
+    ) -> Optional[str]:
+        """
+        Traduz e/ou editorializa um tópico em inglês ou genérico em uma manchete
+        jornalística forte em português do Brasil (50–82 caracteres, ideal para Google Discover e SEO).
+        """
+        clean_topic = (topic or '').strip()
+        if not clean_topic:
+            return None
+
+        prompt = (
+            f"Editoria: {category_name or 'Inteligência Artificial e Robótica'}\n"
+            f"Tópico / Título original: {clean_topic}\n"
+            f"Contexto:\n{(briefing or '')[:1400]}\n\n"
+            "TAREFA: Crie EXATAMENTE UMA manchete jornalística em português do Brasil para publicar no portal Um Futuro Próximo.\n"
+            "REGRAS OBRIGATÓRIAS:\n"
+            "- Idioma: 100% português do Brasil (mantenha apenas nomes próprios, empresas ou siglas técnicas como NVIDIA, OpenAI, GPU, LiDAR, ISO).\n"
+            "- Extensão ideal: entre 52 e 82 caracteres.\n"
+            "- Tom: informativo, específico, com dado concreto, pergunta inteligente ou fato central (sem clickbait barato e sem caixa alta).\n"
+            "- Retorne SOMENTE o texto da manchete em uma única linha, sem aspas, sem prefixo ('Título:') e sem HTML/markdown."
+        )
+
+        try:
+            payload = {
+                'model': self.model,
+                'prompt': prompt,
+                'system': "Você é editor-chefe de um portal brasileiro de IA e Robótica. Responda apenas com a manchete final em português.",
+                'think': False,
+                'stream': False,
+                'options': {
+                    'temperature': 0.55,
+                    'num_predict': 90,
+                    'num_ctx': 3072,
+                },
+            }
+            resp = requests.post(f"{self.base_url}/api/generate", json=payload, timeout=45)
+            resp.raise_for_status()
+            raw = (resp.json().get('response') or '').strip()
+            line = raw.splitlines()[0].strip() if raw else ''
+            line = re.sub(r'^(?:título|manchete|headline)\s*:\s*', '', line, flags=re.I)
+            line = line.strip('"\'“”`#* ')
+            line = re.sub(r'<[^>]+>', '', line).strip()
+            if 22 <= len(line) <= 115:
+                return line
+        except Exception as err:
+            logger.warning("Aviso ao gerar manchete editorial para '%s': %s", clean_topic, err)
+        return None
+
+    def optimize_article_for_adsense(
+        self,
+        title: str,
+        current_html: str,
+        findings: Optional[list] = None,
+        category_name: str = '',
+    ) -> Optional[str]:
+        """
+        Reescreve e aprofunda um artigo existente para atingir padrão Google AdSense (850–1.150 palavras,
+        zero clichês de IA, 3 subtítulos <h2> concretos e dados verificáveis).
+        """
+        findings_txt = "\n".join(
+            f"- {f.get('criterion', 'Qualidade')}: {f.get('recommendation') or f.get('evidence', '')}"
+            for f in (findings or [])
+            if isinstance(f, dict)
+        )
+        prompt = (
+            f"Editoria: {category_name or 'Inteligência Artificial'}\n"
+            f"Título atual: {title}\n"
+            f"Pontos apontados pelo Quality Gate para corrigir:\n{findings_txt or '- Remover clichês de IA, aprofundar análise técnica e reforçar dados concretos.'}\n\n"
+            f"HTML ATUAL DO ARTIGO:\n{(current_html or '')[:7500]}\n\n"
+            "TAREFA: Aprimore e aprofunde esta matéria mantendo rigorosamente o tema e os fatos centrais, "
+            "para atingir excelência editorial compatível com aprovação no Google AdSense e Google Discover:\n"
+            "1. Meta de extensão: 850 a 1.150 palavras bem estruturadas.\n"
+            "2. Use exatamente 3 subtítulos <h2> específicos e informativos dividindo o raciocínio.\n"
+            "3. Remova 100% dos clichês de IA e frases vazias; inclua números, métricas, datas, limitações técnicas e implicações práticas no Brasil.\n"
+            "4. Preserve e aprimore os parágrafos <p>, mantendo leitura fluida (frases médias de 14–22 palavras).\n\n"
+            f"{ANTI_CLICHE_RULES}"
+        )
+
+        try:
+            logger.info("Otimizando artigo para Quality Gate/AdSense via Ollama (%s): %s", self.model, title)
+            payload = {
+                'model': self.model,
+                'prompt': prompt,
+                'system': self.system_prompt,
+                'think': False,
+                'stream': False,
+                'options': {
+                    'temperature': 0.68,
+                    'num_predict': max(2800, self.num_predict),
+                    'num_ctx': 8192,
+                },
+            }
+            resp = requests.post(f"{self.base_url}/api/generate", json=payload, timeout=180)
+            resp.raise_for_status()
+            generated = clean_generated_html(resp.json().get('response', ''))
+            if generated and len(generated) >= 1500:
+                return generated
+        except Exception as err:
+            logger.error("Erro ao otimizar artigo '%s' via Ollama: %s", title, err)
+        return None

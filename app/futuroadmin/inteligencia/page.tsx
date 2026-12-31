@@ -890,6 +890,8 @@ export default function InteligenciaAdminPage() {
                             ? 'Content Gap'
                             : item.source_kind === 'competitor_item'
                             ? 'Viral Concorrente'
+                            : item.source_kind === 'quality_optimize'
+                            ? 'Otimizar AdSense'
                             : 'Recomendação'}
                         </span>
                         <span className="text-[10px] font-mono uppercase text-neutral-500">
@@ -1918,12 +1920,23 @@ export default function InteligenciaAdminPage() {
               <>
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-neutral-200 pb-4">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-black uppercase text-emerald-600">
                         {selectedAudit.content_type === 'reel'
                           ? 'Auditoria Audiovisual (FFmpeg + OpenCV)'
                           : 'Auditoria Editorial & SEO (Flesch pt-BR)'}
                       </span>
+                      {selectedAudit.content_type === 'article' && selectedAudit.article_status && (
+                        <span
+                          className={`px-1.5 py-0.5 text-[10px] font-black uppercase rounded ${
+                            selectedAudit.article_status === 'published'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-neutral-200 text-neutral-700'
+                          }`}
+                        >
+                          {selectedAudit.article_status === 'published' ? 'Publicado' : selectedAudit.article_status}
+                        </span>
+                      )}
                       <span className="text-xs font-mono text-neutral-400">
                         Hash #{selectedAudit.version_hash}
                       </span>
@@ -1933,7 +1946,59 @@ export default function InteligenciaAdminPage() {
                     </h2>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {selectedAudit.content_type === 'article' && (() => {
+                      const optId = `opt-${selectedAudit.slug}`;
+                      const qOpt = queueMap.get(optId);
+                      const isOptQueued = qOpt?.status === 'queued';
+                      const isOptDone = qOpt?.status === 'done';
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleToggleQueueItem({
+                              id: optId,
+                              source_kind: 'quality_optimize',
+                              topic: selectedAudit.title,
+                              category_slug: selectedAudit.category_slug || 'inteligencia-artificial',
+                              suggested_angle:
+                                (selectedAudit.recommendations || []).join(' | ') ||
+                                'Otimizar artigo para padrão AdSense (850+ palavras, 3 H2s, zero clichês).',
+                              evidence: [],
+                              findings: selectedAudit.findings || [],
+                              related_slug: selectedAudit.slug,
+                              target_article: true,
+                              target_social: false,
+                              publish_mode: selectedAudit.article_status === 'published' ? 'published' : 'draft',
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold uppercase transition-colors ${
+                            isOptQueued
+                              ? 'bg-amber-400 text-black'
+                              : isOptDone
+                              ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                              : 'bg-black text-emerald-400 hover:bg-neutral-800'
+                          }`}
+                        >
+                          {isOptQueued ? (
+                            <>
+                              <CheckSquare className="w-3.5 h-3.5" />
+                              <span>Na fila AdSense</span>
+                            </>
+                          ) : isOptDone ? (
+                            <>
+                              <CheckCircle className="w-3.5 h-3.5" />
+                              <span>Otimizado</span>
+                            </>
+                          ) : (
+                            <>
+                              <Zap className="w-3.5 h-3.5" />
+                              <span>Otimizar p/ AdSense</span>
+                            </>
+                          )}
+                        </button>
+                      );
+                    })()}
                     <button
                       onClick={() => handleAuditDecision(selectedAudit, 'approved')}
                       className={`px-3.5 py-2 rounded-lg text-xs font-extrabold uppercase ${

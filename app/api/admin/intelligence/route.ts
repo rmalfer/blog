@@ -298,17 +298,23 @@ export async function POST(request: Request) {
         const nextItem: ProductionQueueItem = {
           id,
           source_kind:
-            raw.source_kind === 'competitor_item' || raw.source_kind === 'recommendation'
+            raw.source_kind === 'competitor_item' ||
+            raw.source_kind === 'recommendation' ||
+            raw.source_kind === 'quality_optimize'
               ? raw.source_kind
               : 'trend_gap',
           topic: String(raw.topic || 'Pauta sem título').trim().slice(0, 180),
           category_slug: String(raw.category_slug || 'inteligencia-artificial').trim(),
           suggested_angle: String(raw.suggested_angle || '').trim().slice(0, 600),
           evidence: Array.isArray(raw.evidence) ? raw.evidence.slice(0, 5) : [],
+          findings: Array.isArray(raw.findings) ? raw.findings.slice(0, 6) : undefined,
           heat_score: typeof raw.heat_score === 'number' ? raw.heat_score : undefined,
           related_slug: raw.related_slug ? String(raw.related_slug).trim() : null,
           target_article: raw.target_article !== undefined ? Boolean(raw.target_article) : !raw.related_slug,
-          target_social: raw.target_social !== undefined ? Boolean(raw.target_social) : true,
+          target_social:
+            raw.target_social !== undefined
+              ? Boolean(raw.target_social)
+              : raw.source_kind !== 'quality_optimize',
           publish_mode: raw.publish_mode === 'draft' ? 'draft' : 'published',
           status: 'queued',
           queued_at: new Date().toISOString(),

@@ -568,24 +568,18 @@ def collect_tiktok_metrics(
                         'repurpose_suggestion': None,
                     })
 
-        # Fallback zero-token via yt-dlp nos vídeos públicos de @umfuturoproximonews (não exige aprovação Production/Display API!)
+        # Fallback zero-token via yt-dlp com cache curto compartilhado (evita HTTP 429 no run_daily)
         used_ytdlp = False
         if not posts:
             public_handle = 'umfuturoproximonews'
             try:
-                import yt_dlp
+                from ..social.tiktok_cache import fetch_tiktok_public_entries_cached
 
-                opts = {
-                    'extract_flat': True,
-                    'playlistend': 25,
-                    'skip_download': True,
-                    'quiet': True,
-                    'no_warnings': True,
-                    'ignoreerrors': True,
-                }
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    info = ydl.extract_info(f'https://www.tiktok.com/@{public_handle}', download=False)
-                entries = (info or {}).get('entries') or []
+                entries = fetch_tiktok_public_entries_cached(
+                    handle=public_handle,
+                    max_entries=25,
+                    ttl_minutes=45,
+                )
                 for e in entries:
                     if not e:
                         continue

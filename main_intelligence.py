@@ -262,6 +262,7 @@ def cmd_process_queue(args):
     print(f"   • Encontradas na fila:  {rep['total_queued']}")
     print(f"   • Processadas agora:    {rep['processed']}")
     print(f"   • Artigos criados:      {rep['articles_created']}")
+    print(f"   • Artigos otimizados:   {rep.get('articles_optimized', 0)}")
     print(f"   • Vídeos sociais:       {rep['social_triggered']}")
     print(f"   • Erros:                {rep['errors']}")
     print("=" * 68 + "\n")

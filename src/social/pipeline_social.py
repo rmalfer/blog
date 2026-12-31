@@ -829,6 +829,22 @@ def build_social_assets_for_article(
     return manifest
 
 
+def _load_reusable_manifest(slug: str) -> Optional[Dict[str, Any]]:
+    """Reutiliza manifesto + MP4 já renderizados em disco quando só falta publicar em alguma rede."""
+    meta_path = OUTPUT_DIR / slug / 'metadata.json'
+    if not meta_path.exists():
+        return None
+    try:
+        manifest = json.loads(meta_path.read_text(encoding='utf-8'))
+        reel_mp4 = Path(manifest.get('reel_mp4') or '')
+        cover_jpg = Path(manifest.get('cover_jpg') or '')
+        if reel_mp4.exists() and reel_mp4.stat().st_size > 10_000 and cover_jpg.exists() and manifest.get('script'):
+            return manifest
+    except Exception as err:
+        logger.debug("Aviso ao ler manifest reutilizável de '%s': %s", slug, err)
+    return None
+
+
 def _parse_requested_platforms(platforms: str) -> set[str]:
     raw = (platforms or 'all').strip().lower()
     if raw in ('', 'all', 'todas'):
@@ -1011,17 +1027,21 @@ def run_social_pipeline(
 
             item_report: Dict[str, Any] = {'slug': s, 'title': art['title']}
             try:
-                manifest = build_social_assets_for_article(
-                    article=art,
-                    settings=settings,
-                    mode=mode,
-                    video_override=eff_video_override,
-                    voice=voice,
-                    tts_provider=tts_provider,
-                    voicebox_profile=voicebox_profile,
-                    voicebox_model_size=voicebox_model_size,
-                    voicebox_speed=voicebox_speed,
-                )
+                manifest = None if (force or eff_video_override) else _load_reusable_manifest(s)
+                if manifest:
+                    logger.info("♻️ Reutilizando pacote de vídeo já renderizado em disco para '%s' (%s).", s, manifest.get('reel_mp4'))
+                else:
+                    manifest = build_social_assets_for_article(
+                        article=art,
+                        settings=settings,
+                        mode=mode,
+                        video_override=eff_video_override,
+                        voice=voice,
+                        tts_provider=tts_provider,
+                        voicebox_profile=voicebox_profile,
+                        voicebox_model_size=voicebox_model_size,
+                        voicebox_speed=voicebox_speed,
+                    )
                 summary['processed'] += 1
                 item_report['mode_used'] = manifest['mode_used']
                 item_report['reel_mp4'] = manifest['reel_mp4']

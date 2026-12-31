@@ -319,6 +319,7 @@ def audit_portal_article(
 
     return {
         'article_id': article.get('id'),
+        'article_status': article.get('status', 'draft'),
         'slug': slug,
         'title': title,
         'category_slug': article.get('category_slug'),
@@ -569,8 +570,13 @@ def run_quality_audits(
                 if reel_audit:
                     audits.append(reel_audit)
 
-    # 2. Audita artigos do portal (mais recentes primeiro)
-    for art in articles[:limit_articles]:
+    # 2. Audita artigos do portal priorizando TODOS os publicados antes dos rascunhos
+    prioritized_articles = sorted(
+        articles,
+        key=lambda a: (1 if a.get('status') == 'published' else 0, str(a.get('published_at') or '')),
+        reverse=True,
+    )
+    for art in prioritized_articles[:limit_articles]:
         audits.append(audit_portal_article(art, trend_topics=trend_topics))
 
     if with_ollama:

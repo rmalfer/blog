@@ -140,21 +140,55 @@ def build_strategic_recommendations(state: Dict[str, Any]) -> List[Dict[str, Any
             'related_slug': None,
         })
 
-    # 5. Qualidade Editorial & AdSense
+    # 5. Qualidade Editorial & Prontidão Google AdSense (foco nos artigos PUBLICADOS)
     adsense_ready = int(summary.get('portal_adsense_ready_800w') or 0)
-    blocked_audits = [a for a in audits if a.get('gate_status') in ('blocked', 'needs_review')]
-    if blocked_audits:
-        worst = sorted(blocked_audits, key=lambda x: x.get('quality_score', 100))[0]
+    published_audits = [
+        a for a in audits
+        if a.get('content_type') == 'article' and a.get('article_status') == 'published'
+    ]
+    blocked_pub = [a for a in published_audits if a.get('gate_status') in ('blocked', 'needs_review')]
+    blocked_all = [a for a in audits if a.get('gate_status') in ('blocked', 'needs_review')]
+    target_blocked = blocked_pub if blocked_pub else blocked_all
+    if target_blocked:
+        worst = sorted(target_blocked, key=lambda x: x.get('quality_score', 100))[0]
+        scope_label = (
+            f"{len(blocked_pub)} artigos publicados"
+            if blocked_pub
+            else f"{len(blocked_all)} peças (rascunhos/reels)"
+        )
         recs.append({
             'id': 'rec-quality-cleanup',
             'category': 'quality',
-            'priority': 'medium',
-            'title': f"{len(blocked_audits)} peças pedem revisão no Quality Gate (ex.: \"{worst['title'][:52]}...\")",
-            'why': f"Score atual {worst['quality_score']}/100 ({', '.join(worst.get('hard_blocks') or ['otimização de estrutura/SEO'])}).",
-            'action': 'Revise na aba Qualidade & Aprovação para elevar retenção e blindar o índice de qualidade do AdSense.',
+            'priority': 'high' if blocked_pub else 'medium',
+            'title': f"AdSense Quality Gate: {scope_label} abaixo de 80 (ex.: \"{worst['title'][:46]}...\")",
+            'why': f"Score atual {worst['quality_score']}/100 ({', '.join(worst.get('hard_blocks') or [f.get('criterion', 'SEO/clichês') for f in (worst.get('findings') or [])[:2]] or ['otimização de estrutura/SEO'])}).",
+            'action': 'Abra a aba Quality Gate e clique em "Otimizar p/ AdSense" para melhorar via Ollama no próximo run_daily.',
             'metric_badge': f"{adsense_ready} autorais 800w+",
             'related_slug': worst.get('slug'),
         })
+
+    # 5B. Equilíbrio de categorias publicadas para revisão manual do AdSense
+    pub_articles_only = [a for a in portal_articles if a.get('status') == 'published']
+    if pub_articles_only:
+        cat_counts: Dict[str, int] = {}
+        for a in pub_articles_only:
+            c = a.get('category_slug') or ''
+            if c:
+                cat_counts[c] = cat_counts.get(c, 0) + 1
+        thin_cats = [(c, n) for c, n in cat_counts.items() if n < 5]
+        if thin_cats:
+            thin_cats.sort(key=lambda x: x[1])
+            c_slug, c_num = thin_cats[0]
+            recs.append({
+                'id': f"rec-adsense-cat-{c_slug}",
+                'category': 'seo',
+                'priority': 'medium',
+                'title': f"Equilíbrio AdSense: editoria '{c_slug}' tem apenas {c_num} artigos publicados",
+                'why': 'Revisores do Google AdSense navegam por todas as abas do menu principal; categorias com menos de 5–6 artigos aparentam acervo raso.',
+                'action': f"Publique mais {max(1, 6 - c_num)} artigos aprofundados (800+ palavras) em '{c_slug}' antes da revisão.",
+                'metric_badge': f"{c_num}/6 artigos",
+                'related_slug': None,
+            })
 
     # 6. Melhor Janela de Publicação
     heatmap = own.get('timing_heatmap') or []

@@ -1,4 +1,5 @@
 import { Article } from './types';
+import { sanitizeArticleHtml } from './html-guardrails';
 
 export interface HighlightItem {
   label: string;
@@ -353,9 +354,12 @@ export function enrichArticleContentWithInternalLinks(
 ): string {
   if (!htmlContent) return '';
 
+  // Sanitiza integridade estrutural de tags HTML antes de processar links (evita <h2>/<strong> vazando)
+  const sanitizedInput = sanitizeArticleHtml(htmlContent);
+
   // Remove bloco <ul data-highlights="true"> e marcadores internos do corpo
-  const preserveExactText = /data-preserve-text=["']true["']/i.test(htmlContent);
-  let cleaned = htmlContent
+  const preserveExactText = /data-preserve-text=["']true["']/i.test(sanitizedInput);
+  let cleaned = sanitizedInput
     .replace(/<ul[^>]*data-highlights=["']true["'][^>]*>[\s\S]*?<\/ul>/gi, '')
     .replace(/<div[^>]*data-no-highlights=["']true["'][^>]*>\s*<\/div>/gi, '')
     .replace(/<div[^>]*data-preserve-text=["']true["'][^>]*>\s*<\/div>/gi, '');

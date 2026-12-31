@@ -428,7 +428,7 @@ export function embedArticleMeta(
 const HOSTED_CATEGORY_COVERS: Record<string, string[]> = {
   'inteligencia-artificial': Array.from({ length: 10 }, (_, i) => `/images/covers/inteligencia-artificial-${i + 1}.webp`),
   'robos-humanoides': Array.from({ length: 8 }, (_, i) => `/images/covers/robos-humanoides-${i + 1}.webp`),
-  'saude-biotec': Array.from({ length: 3 }, (_, i) => `/images/covers/saude-biotec-${i + 1}.webp`),
+  'saude-biotec': Array.from({ length: 8 }, (_, i) => `/images/covers/saude-biotec-${i + 1}.webp`),
   'startups-futuro': Array.from({ length: 7 }, (_, i) => `/images/covers/startups-futuro-${i + 1}.webp`),
 };
 

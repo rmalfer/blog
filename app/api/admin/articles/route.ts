@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { getAdminSession } from '@/lib/admin-auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { embedArticleMeta, hydrateArticle, parseArticleMeta } from '@/lib/article-meta';
+import { sanitizeArticleHtml } from '@/lib/html-guardrails';
 import { Article } from '@/lib/types';
 
 function revalidatePortalRoutes(slugs: string[] = [], categories: string[] = []) {
@@ -86,7 +87,7 @@ export async function POST(request: Request) {
     } = payload;
 
     if (typeof dbPayload.content === 'string') {
-      dbPayload.content = embedArticleMeta(dbPayload.content, {
+      dbPayload.content = embedArticleMeta(sanitizeArticleHtml(dbPayload.content), {
         primaryCategorySlug: dbPayload.category_slug || 'inteligencia-artificial',
         additionalCategories: Array.isArray(additional_categories) ? additional_categories : [],
         youtubeUrl: typeof youtube_url === 'string' ? youtube_url : null,
@@ -201,10 +202,11 @@ export async function PATCH(request: Request) {
       audio_url !== undefined;
 
     if (hasMetaChange) {
-      const baseContent =
+      const baseContent = sanitizeArticleHtml(
         typeof dbUpdates.content === 'string'
           ? dbUpdates.content
-          : oldMeta?.cleanContent || '';
+          : oldMeta?.cleanContent || ''
+      );
       const primaryCat =
         dbUpdates.category_slug || existingRow?.category_slug || 'inteligencia-artificial';
       const nextExtras =

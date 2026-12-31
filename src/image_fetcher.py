@@ -50,7 +50,7 @@ HOSTED_CATEGORY_COVERS = {
         f'/images/covers/robos-humanoides-{i}.webp' for i in range(1, 9)
     ],
     'saude-biotec': [
-        f'/images/covers/saude-biotec-{i}.webp' for i in range(1, 4)
+        f'/images/covers/saude-biotec-{i}.webp' for i in range(1, 9)
     ],
     'startups-futuro': [
         f'/images/covers/startups-futuro-{i}.webp' for i in range(1, 8)
@@ -74,16 +74,46 @@ def is_blocked_image_url(img_url: str) -> bool:
     return any(blocked in host for blocked in BLOCKED_IMAGE_DOMAINS)
 
 
-def get_hosted_category_cover(category_slug: str, slug: str = '') -> str:
-    """Retorna uma capa editorial hospedada no domínio próprio de forma determinística pelo slug."""
+def get_hosted_category_cover(
+    category_slug: str,
+    slug: str = '',
+    recent_covers: Optional[list] = None,
+) -> str:
+    """
+    Retorna uma capa editorial hospedada no domínio próprio.
+    Quando `recent_covers` é fornecido (em ordem da mais recente para a mais antiga),
+    evita repetir capas já usadas nos artigos recentes da mesma categoria.
+    """
     covers = HOSTED_CATEGORY_COVERS.get(
         category_slug,
         HOSTED_CATEGORY_COVERS['inteligencia-artificial']
     )
-    if not slug:
-        return covers[0]
-    idx = int(hashlib.md5(slug.encode('utf-8')).hexdigest(), 16) % len(covers)
-    return covers[idx]
+    start_idx = (
+        int(hashlib.md5(slug.encode('utf-8')).hexdigest(), 16) % len(covers)
+        if slug
+        else 0
+    )
+    if not recent_covers:
+        return covers[start_idx]
+
+    recent_list = [c for c in recent_covers if c in covers]
+    recent_set = set(recent_list)
+    # 1. Tenta a primeira capa ainda não usada recentemente (partindo do índice determinístico)
+    for offset in range(len(covers)):
+        cand = covers[(start_idx + offset) % len(covers)]
+        if cand not in recent_set:
+            return cand
+
+    # 2. Se todas já foram usadas, escolhe a usada há mais tempo (maior índice na lista recente)
+    best_cover = covers[start_idx]
+    best_age = -1
+    for offset in range(len(covers)):
+        cand = covers[(start_idx + offset) % len(covers)]
+        age = recent_list.index(cand) if cand in recent_list else len(recent_list)
+        if age > best_age:
+            best_age = age
+            best_cover = cand
+    return best_cover
 
 
 def ensure_valid_cover_image(
@@ -91,21 +121,27 @@ def ensure_valid_cover_image(
     source_url: Optional[str] = None,
     slug: str = '',
     category_slug: str = 'inteligencia-artificial',
+    recent_covers: Optional[list] = None,
 ) -> str:
     """
     Garante que o artigo SEMPRE tenha uma imagem de capa local válida em public/images/...
-    Rejeita URLs externas 404/hotlink/ícones e faz fallback seguro para capa editorial da categoria.
+    Rejeita URLs externas 404/hotlink/ícones e faz fallback seguro sem repetir capas recentes.
     """
     raw = (image_url or '').strip()
     if raw.startswith('/images/'):
         local_path = BASE_DIR / 'public' / raw.lstrip('/')
         if local_path.exists() and local_path.stat().st_size > 4_000:
+            # Se já veio com capa genérica que colide com uma matéria recente, rotaciona
+            if raw.startswith('/images/covers/') and recent_covers and raw in recent_covers[:3]:
+                return get_hosted_category_cover(category_slug, slug, recent_covers=recent_covers)
             return raw
         logger.warning("Capa local ausente/corrompida '%s' para '%s'. Rehospedando...", raw, slug)
 
     if raw.startswith('http') and not is_blocked_image_url(raw):
         hosted = download_and_host_image(raw, slug=slug, category_slug=category_slug)
         if hosted and hosted.startswith('/images/'):
+            if hosted.startswith('/images/covers/') and recent_covers:
+                return get_hosted_category_cover(category_slug, slug, recent_covers=recent_covers)
             return hosted
 
     if source_url and source_url.startswith('http'):
@@ -116,9 +152,11 @@ def ensure_valid_cover_image(
             host_locally=True,
         )
         if fetched and fetched.startswith('/images/'):
+            if fetched.startswith('/images/covers/') and recent_covers:
+                return get_hosted_category_cover(category_slug, slug, recent_covers=recent_covers)
             return fetched
 
-    return get_hosted_category_cover(category_slug, slug)
+    return get_hosted_category_cover(category_slug, slug, recent_covers=recent_covers)
 
 
 def download_and_host_image(

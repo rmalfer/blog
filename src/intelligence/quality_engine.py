@@ -22,6 +22,7 @@ import subprocess
 from typing import Any, Dict, List, Optional, Tuple
 from bs4 import BeautifulSoup
 
+from ..html_guardrails import audit_article_html
 from ..ollama_client import OllamaClient
 from .store import BASE_DIR, utc_now_iso
 
@@ -250,7 +251,8 @@ def audit_portal_article(
     if t_len > 90:
         recommendations.append('Título H1 muito longo (>90 chars): considere deixá-lo mais direto para Google Discover.')
 
-    # 5. Estrutura e Legibilidade (0..10)
+    # 5. Estrutura, Integridade HTML e Legibilidade (0..10)
+    html_audit = audit_article_html(raw_html)
     struct_pts = 4.5 if len(h2_tags) >= 2 else (2.5 if len(h2_tags) == 1 else 0.5)
     if 35 <= flesch_pt <= 75:
         struct_pts += 3.5
@@ -258,6 +260,18 @@ def audit_portal_article(
         struct_pts += 2.0
     if 11 <= avg_sent_words <= 25:
         struct_pts += 2.0
+    if not html_audit['is_valid']:
+        struct_pts = max(0.0, struct_pts - 4.0)
+        for issue in html_audit['issues'][:3]:
+            hard_blocks.append(f'Integridade HTML: {issue}')
+        findings.append({
+            'criterion': 'Integridade HTML & Formatação',
+            'score': 20,
+            'severity': 'high',
+            'evidence': '; '.join(html_audit['issues'][:2]),
+            'recommendation': 'Corrigir tags HTML fechadas incorretamente ou blocos excessivos em negrito antes de publicar.',
+        })
+        recommendations.append('Sanitizar HTML do artigo (fechar headings/negritos corretamente) antes da publicação.')
     struct_pts = min(10.0, struct_pts)
     if len(h2_tags) == 0 and word_count > 250:
         findings.append({
@@ -297,6 +311,14 @@ def audit_portal_article(
     elif not img_valid_local:
         hard_blocks.append(f'Capa externa ou ausente em public/ ({img_url[:60]}) — risco de imagem quebrada na Vercel.')
         recommendations.append('Hospedar imagem de capa localmente em /images/articles/ ou usar capa editorial /images/covers/.')
+    elif article.get('source_url') and img_url.startswith('/images/covers/'):
+        findings.append({
+            'criterion': 'Imagem Original da Matéria',
+            'score': 70,
+            'severity': 'low',
+            'evidence': f'Usando capa genérica de fallback ({img_url}) — fonte original bloqueou scraping (403) ou não possui og:image.',
+            'recommendation': 'Opcional: substituir pela foto oficial da matéria ou ilustração editorial dedicada no Admin.',
+        })
 
     total_quality = round(factual_pts + orig_pts + depth_pts + title_pts + struct_pts + seo_pts + rel_pts + img_pts, 1)
 
@@ -350,6 +372,9 @@ def audit_portal_article(
             'h2_count': len(h2_tags),
             'numbers_count': len(numbers_found),
             'cliches_count': len(cliches_hit),
+            'html_valid': html_audit['is_valid'],
+            'html_issues_count': len(html_audit['issues']),
+            'bold_ratio': html_audit['bold_ratio'],
             'is_adsense_deep_original': (not article.get('source_url')) and word_count >= 800,
         },
         'human_approval_status': 'approved' if article.get('status') == 'published' else 'pending',

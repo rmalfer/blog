@@ -138,8 +138,11 @@ def fetch_source_article_text(url: str, timeout: int = 6, max_chars: int = 3000)
         return ''
 
 
+from .html_guardrails import sanitize_article_html
+
+
 def clean_generated_html(text: str, bullet_count: Optional[int] = None) -> str:
-    """Remove blocos markdown, tags <h1> indesejadas e corrige tags HTML finais malformadas."""
+    """Remove blocos markdown, tags <h1> indesejadas e aplica guardrails estruturais de HTML."""
     if not text:
         return ''
     cleaned = text.strip()
@@ -152,6 +155,10 @@ def clean_generated_html(text: str, bullet_count: Optional[int] = None) -> str:
     valid_endings = ('</p>', '</ul>', '</ol>', '</blockquote>', '</table>', '</div>', '</h2>', '</h3>')
     if cleaned and not cleaned.lower().endswith(valid_endings):
         cleaned += '</p>'
+
+    # Guardrail estrutural: corrige tags cruzadas (ex.: <h2>...</p>), fechamentos duplicados,
+    # tags não fechadas no EOF e blocos excessivos em negrito
+    cleaned = sanitize_article_html(cleaned)
 
     # Quando o plano sorteou 0 bullets, garante o marcador para o portal não fabricar caixa de destaques
     if bullet_count == 0:

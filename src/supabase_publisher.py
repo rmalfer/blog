@@ -124,7 +124,9 @@ class SupabasePublisher:
             return None
 
         slug = data.get('slug') or slugify(title)
-        content = data.get('content', '').strip()
+        raw_content = data.get('content', '').strip()
+        from .html_guardrails import sanitize_article_html
+        content = sanitize_article_html(raw_content) if raw_content else ''
         raw_excerpt = re.sub(r'<[^>]*>', '', (data.get('excerpt') or '')).strip()
         if not raw_excerpt and content:
             clean_body = re.sub(r'<ul[^>]*data-highlights[^>]*>[\s\S]*?</ul>', ' ', content, flags=re.I)
@@ -138,14 +140,31 @@ class SupabasePublisher:
         raw_image_url = (data.get('image_url') or '').strip()
 
         # Garante que toda matéria publicada (ou sem imagem local válida) tenha capa hospedada no domínio próprio
-        if status_val == 'published' or not raw_image_url or raw_image_url.startswith('http'):
+        if status_val == 'published' or not raw_image_url or raw_image_url.startswith('http') or raw_image_url.startswith('/images/covers/'):
             try:
+                recent_covers = []
+                try:
+                    rc_res = requests.get(
+                        f"{self.url}/rest/v1/articles?category_slug=eq.{cat_slug}&slug=neq.{slug}&select=image_url&order=published_at.desc&limit=12",
+                        headers=self.headers,
+                        timeout=6,
+                    )
+                    if rc_res.status_code == 200:
+                        recent_covers = [
+                            row.get('image_url')
+                            for row in (rc_res.json() or [])
+                            if row.get('image_url')
+                        ]
+                except Exception:
+                    pass
+
                 from .image_fetcher import ensure_valid_cover_image
                 raw_image_url = ensure_valid_cover_image(
                     image_url=raw_image_url,
                     source_url=data.get('source_url'),
                     slug=slug,
                     category_slug=cat_slug,
+                    recent_covers=recent_covers,
                 )
             except Exception as img_err:
                 logger.warning("Aviso ao validar capa de '%s': %s", slug, img_err)

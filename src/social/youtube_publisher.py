@@ -38,7 +38,7 @@ def compute_next_schedule_slot(
     earliest_local = now_local + timedelta(hours=max(1, min_lead_hours))
 
     parsed_slots: List[tuple[int, int]] = []
-    for raw in (schedule_hours or ['08:00', '18:00']):
+    for raw in (schedule_hours or ['08:00', '13:00', '19:00']):
         try:
             if isinstance(raw, (int, float)) and not isinstance(raw, bool):
                 total_val = int(raw)
@@ -58,7 +58,7 @@ def compute_next_schedule_slot(
         except Exception:
             continue
     if not parsed_slots:
-        parsed_slots = [(8, 0), (18, 0)]
+        parsed_slots = [(8, 0), (13, 0), (19, 0)]
     parsed_slots.sort()
 
     occupied_utc: List[datetime] = []

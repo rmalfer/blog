@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     template: '%s | Um Futuro Próximo',
   },
   description:
-    'Portal de referência em Inteligência Artificial, Robôs Humanoides, Saúde, Computação Cognitiva e Tecnologias Emergentes. Editado por Riccardo Malfer.',
+    'Portal de referência em Inteligência Artificial, Robôs Humanoides, Saúde & Biotec, Exploração Espacial e Tecnologias Emergentes. Editado por Riccardo Malfer.',
   keywords: [
     'Inteligência Artificial',
     'Robôs Humanoides',
@@ -38,6 +38,8 @@ export const metadata: Metadata = {
     'Tecnologia',
     'Futuro',
     'Biotecnologia',
+    'Exploração Espacial',
+    'Foguetes',
     'Robótica Avançada',
   ],
   authors: [{ name: 'Riccardo Malfer', url: siteUrl }],

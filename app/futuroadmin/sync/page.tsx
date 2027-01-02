@@ -31,7 +31,7 @@ export default function SyncAdminPage() {
       `Para executar a ingestão completa com inteligência artificial na sua máquina:\n\n` +
       `1. Abra o terminal na pasta c:\\Projetos\\blog\n` +
       `2. Execute o comando:\n   python main_supabase.py\n\n` +
-      `Ele lerá as planilhas de IA e Robôs Humanoides, gerará as matérias com o Gemma 4:12b,\n` +
+      `Ele lerá as 4 planilhas (IA, Robôs Humanoides, Saúde & Biotec e Exploração Espacial), gerará as matérias com o Gemma 4:12b,\n` +
       `extrairá as imagens de capa, subirá no Supabase e marcará as planilhas com a URL do novo portal!`
     );
   };
@@ -87,6 +87,40 @@ export default function SyncAdminPage() {
           </h3>
           <p className="text-xs font-mono text-neutral-500 break-all">
             ID: 1RAiO7u8r9IpOW6B4-5sI5rx2aM5TcN9PrlacRjynD5Y
+          </p>
+          <div className="pt-2 flex items-center gap-2 text-xs font-semibold text-emerald-700">
+            <CheckCircle className="w-3.5 h-3.5" />
+            <span>Conectada e autenticada via Google API</span>
+          </div>
+        </div>
+
+        <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-6 space-y-3">
+          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-600">
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Planilha 3: Saúde & Biotec</span>
+          </div>
+          <h3 className="font-bold text-black text-sm">
+            Saúde, Inovação Médica & Biotecnologia
+          </h3>
+          <p className="text-xs font-mono text-neutral-500 break-all">
+            ID: 1Mg9CFtpQ05hSzfru_D8JiZmF763iWE6tlMVfhXFPfj8
+          </p>
+          <div className="pt-2 flex items-center gap-2 text-xs font-semibold text-emerald-700">
+            <CheckCircle className="w-3.5 h-3.5" />
+            <span>Conectada e autenticada via Google API</span>
+          </div>
+        </div>
+
+        <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-6 space-y-3">
+          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-600">
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Planilha 4: Exploração Espacial</span>
+          </div>
+          <h3 className="font-bold text-black text-sm">
+            Foguetes, Satélites & Missões Orbitais
+          </h3>
+          <p className="text-xs font-mono text-neutral-500 break-all">
+            ID: 1wRLipOKXFkiojg6wFTFkCOnzNClS6sLOmSnsV9Ol0mw
           </p>
           <div className="pt-2 flex items-center gap-2 text-xs font-semibold text-emerald-700">
             <CheckCircle className="w-3.5 h-3.5" />

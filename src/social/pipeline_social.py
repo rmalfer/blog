@@ -2,7 +2,7 @@
 Orquestrador do Pipeline de Redes Sociais (4 redes: Instagram, TikTok, YouTube Shorts e X.com).
 
 Fluxo completo:
-1. Lê matérias publicadas no Supabase cruzadas com as planilhas Google Sheets (IA e Robôs).
+1. Lê matérias publicadas no Supabase cruzadas com as planilhas Google Sheets (IA, Robôs, Saúde & Biotec e Exploração Espacial).
 2. Filtra notícias ainda não publicadas nas redes selecionadas (colunas G..O da planilha + histórico local).
 3. Decide automaticamente o formato de maior engajamento:
    - 'google_flow': se houver vídeo pronto em data/social/flow_inbox/<slug>.mp4
@@ -962,7 +962,7 @@ def run_social_pipeline(
         settings=settings,
         slug=slug,
         include_drafts=include_drafts or bool(slug),
-        limit=40 if not slug else 5,
+        limit=60 if not slug else 5,
     )
 
     # Se um slug específico foi pedido da planilha mas ainda não está no Supabase, monta a partir da planilha

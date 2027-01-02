@@ -52,6 +52,9 @@ HOSTED_CATEGORY_COVERS = {
     'saude-biotec': [
         f'/images/covers/saude-biotec-{i}.webp' for i in range(1, 9)
     ],
+    'exploracao-espacial': [
+        f'/images/covers/exploracao-espacial-{i}.webp' for i in range(1, 7)
+    ],
     'startups-futuro': [
         f'/images/covers/startups-futuro-{i}.webp' for i in range(1, 8)
     ],

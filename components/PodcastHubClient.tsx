@@ -64,6 +64,18 @@ export function PodcastHubClient({
       badge: 'EDITORIA',
     },
     {
+      label: 'RSS — Saúde & Biotec',
+      desc: 'Somente matérias de biotecnologia e inovação médica',
+      url: `${siteUrl}/categoria/saude-biotec/feed.xml`,
+      badge: 'EDITORIA',
+    },
+    {
+      label: 'RSS — Exploração Espacial',
+      desc: 'Somente matérias de foguetes, satélites e missões espaciais',
+      url: `${siteUrl}/categoria/exploracao-espacial/feed.xml`,
+      badge: 'EDITORIA',
+    },
+    {
       label: 'Google News XML Sitemap',
       desc: 'Índice estruturado para Google News & Discover',
       url: `${siteUrl}/news-sitemap.xml`,

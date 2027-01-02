@@ -56,7 +56,7 @@ export function Footer() {
                 Envie pautas, pesquisas ou fale diretamente com o editor
               </h3>
               <p className="text-neutral-400 text-sm mt-2 max-w-xl">
-                Cobertura independente sobre Inteligência Artificial, robótica humanoide, biotecnologia e inovação. Contato direto pelo e-mail rmalfer@gmail.com.
+                Cobertura independente sobre Inteligência Artificial, robótica humanoide, biotecnologia, exploração espacial e inovação. Contato direto pelo e-mail rmalfer@gmail.com.
               </p>
             </div>
             <div className="lg:col-span-5 flex flex-col sm:flex-row lg:justify-end gap-3">
@@ -91,7 +91,7 @@ export function Footer() {
               </span>
             </Link>
             <p className="text-sm text-neutral-400 leading-relaxed max-w-sm">
-              Portal independente de jornalismo e análise tecnológica de ponta. Focado na fronteira da Inteligência Artificial, robótica corporificada, saúde preditiva e inovação.
+              Portal independente de jornalismo e análise tecnológica de ponta. Focado na fronteira da Inteligência Artificial, robótica corporificada, saúde preditiva, exploração espacial e inovação.
             </p>
             <div className="pt-2 text-xs text-neutral-400">
               <span className="text-white font-semibold block">Autor & Editor-Chefe:</span>
@@ -140,6 +140,12 @@ export function Footer() {
               <li>
                 <Link href="/categoria/saude-biotec" className="text-neutral-400 hover:text-emerald-400 transition-colors flex items-center justify-between">
                   <span>Saúde & Biotec</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-neutral-600" />
+                </Link>
+              </li>
+              <li>
+                <Link href="/categoria/exploracao-espacial" className="text-neutral-400 hover:text-emerald-400 transition-colors flex items-center justify-between">
+                  <span>Exploração Espacial</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-neutral-600" />
                 </Link>
               </li>

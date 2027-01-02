@@ -9,7 +9,7 @@ import { ArticleCard } from '@/components/ArticleCard';
 import { Sidebar } from '@/components/Sidebar';
 import { AdSenseSlot } from '@/components/AdSenseSlot';
 import Link from 'next/link';
-import { Bot, Cpu, Sparkles, ArrowRight, Search, X, Play, Clock } from 'lucide-react';
+import { Bot, Cpu, HeartPulse, Rocket, Sparkles, ArrowRight, Search, X, Play, Clock } from 'lucide-react';
 
 export const revalidate = 60; // Revalida a cada 60 segundos no Vercel
 
@@ -277,6 +277,22 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 >
                   <Cpu className="w-3.5 h-3.5 text-emerald-500" />
                   <span>Mais em Robôs Humanoides</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+                <Link
+                  href="/categoria/saude-biotec"
+                  className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider bg-neutral-100 hover:bg-black hover:text-white text-neutral-900 px-4 py-2.5 rounded-lg transition-colors"
+                >
+                  <HeartPulse className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Saúde & Biotec</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+                <Link
+                  href="/categoria/exploracao-espacial"
+                  className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider bg-neutral-100 hover:bg-black hover:text-white text-neutral-900 px-4 py-2.5 rounded-lg transition-colors"
+                >
+                  <Rocket className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Exploração Espacial</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
                 <Link

@@ -194,6 +194,7 @@ export function generateImageAlt(article: Article): string {
     'inteligencia-artificial': 'Ilustração editorial sobre',
     'robos-humanoides': 'Ilustração técnica de robótica sobre',
     'saude-biotec': 'Ilustração editorial de saúde e biotecnologia sobre',
+    'exploracao-espacial': 'Ilustração editorial aeroespacial sobre',
     'startups-futuro': 'Ilustração editorial sobre',
     'especial': 'Ilustração do dossiê especial sobre',
   };
@@ -504,6 +505,18 @@ export function enrichArticleContentWithInternalLinks(
       term: 'biotecnologia',
       url: '/categoria/saude-biotec',
       title: 'Saúde e Biotecnologia',
+      priority: 5,
+    },
+    {
+      term: 'exploração espacial',
+      url: '/categoria/exploracao-espacial',
+      title: 'Exploração Espacial, Foguetes e Satélites',
+      priority: 5,
+    },
+    {
+      term: 'lançamento orbital',
+      url: '/categoria/exploracao-espacial',
+      title: 'Exploração Espacial e Foguetes',
       priority: 5,
     },
     {

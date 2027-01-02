@@ -23,7 +23,7 @@ export const DEFAULT_PODCAST_SHOWS: Record<PodcastShowSlug, PodcastShowConfig> =
     title: 'Um Futuro Próximo',
     subtitle: 'O que hoje parece ficção, amanhã é manchete — IA, Robótica Humanoide e Deep Tech',
     description:
-      'O que hoje parece ficção, amanhã é manchete. Análises técnicas, giros de notícias e dossiês aprofundados sobre Inteligência Artificial, Robôs Humanoides, Biotecnologia e Tecnologias Emergentes, com apresentação e curadoria editorial de Riccardo Malfer. Acompanhe as reportagens completas em https://umfuturoproximo.com.br',
+      'O que hoje parece ficção, amanhã é manchete. Análises técnicas, giros de notícias e dossiês aprofundados sobre Inteligência Artificial, Robôs Humanoides, Biotecnologia, Exploração Espacial e Tecnologias Emergentes, com apresentação e curadoria editorial de Riccardo Malfer. Acompanhe as reportagens completas em https://umfuturoproximo.com.br',
     author: 'Riccardo Malfer',
     owner_name: 'Riccardo Malfer',
     owner_email: 'rmalfer@gmail.com',

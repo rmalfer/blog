@@ -18,6 +18,7 @@ const HOSTED_COVERS = [
   { label: 'Capa Robôs (Hospedada)', url: '/images/covers/robos-humanoides-1.webp' },
   { label: 'Capa Robôs 2 (Hospedada)', url: '/images/covers/robos-humanoides-2.webp' },
   { label: 'Capa Saúde & Biotec (Hospedada)', url: '/images/covers/saude-biotec-1.webp' },
+  { label: 'Capa Exploração Espacial (Hospedada)', url: '/images/covers/exploracao-espacial-1.webp' },
   { label: 'Capa Startups & Futuro (Hospedada)', url: '/images/covers/startups-futuro-1.webp' },
 ];
 

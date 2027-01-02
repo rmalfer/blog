@@ -25,6 +25,10 @@ CATEGORY_HASHTAGS = {
         '#Biotecnologia', '#SaudeDigital', '#InteligenciaArtificial', '#Ciencia',
         '#MedicinaDoFuturo', '#Inovacao', '#Tecnologia', '#UmFuturoProximo',
     ],
+    'exploracao-espacial': [
+        '#ExploracaoEspacial', '#Foguetes', '#Espaco', '#SpaceX',
+        '#Astronomia', '#Ciencia', '#Tecnologia', '#UmFuturoProximo',
+    ],
     'startups-futuro': [
         '#Startups', '#Tecnologia', '#Inovacao', '#InteligenciaArtificial',
         '#MercadoTech', '#Investimentos', '#Futuro', '#UmFuturoProximo',
@@ -390,10 +394,18 @@ Retorne APENAS um objeto JSON válido com exatamente estas chaves:
                 kw = 'AGENTE'
             elif any(k in t_low for k in ('chip', 'cérebro', 'cerebro', 'neural')):
                 kw = 'CHIP'
+            elif any(k in t_low for k in ('foguete', 'spacex', 'starship', 'nasa', 'satélite', 'satelite', 'órbita', 'orbita', 'marte', 'lua', 'lunar', 'espacial', 'espaço', 'espaco', 'astronauta', 'blue origin')):
+                kw = 'ESPAÇO'
+            elif any(k in t_low for k in ('saúde', 'saude', 'vacina', 'câncer', 'cancer', 'alzheimer', 'cérebro', 'genoma', 'dna', 'crispr', 'medicina', 'médic', 'medic', 'biotec', 'longevidade', 'clínic', 'clinic')):
+                kw = 'SAÚDE'
             elif any(k in t_low for k in ('vetorial', 'pgvector', 'rag', 'banco', 'dados')):
                 kw = 'DADOS'
             elif category_slug == 'robos-humanoides':
                 kw = 'ROBÔ'
+            elif category_slug == 'exploracao-espacial':
+                kw = 'ESPAÇO'
+            elif category_slug == 'saude-biotec':
+                kw = 'SAÚDE'
             else:
                 kw = 'IA'
 
@@ -409,6 +421,10 @@ Retorne APENAS um objeto JSON válido com exatamente estas chaves:
                 q = 'Você usaria essa tecnologia no futuro? Comenta CHIP.'
             elif kw == 'DADOS':
                 q = 'Você usaria isso no seu projeto? Comenta DADOS.'
+            elif kw == 'ESPAÇO':
+                q = 'Você viajaria para o espaço? Comenta ESPAÇO.'
+            elif kw == 'SAÚDE':
+                q = 'Você confiaria na IA para diagnósticos médicos? Comenta SAÚDE.'
             else:
                 q = f'Você acha que isso muda o mercado? Comenta {kw}.'
         if not q.endswith(('.', '!', '?')):

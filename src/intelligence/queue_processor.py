@@ -34,6 +34,8 @@ CATEGORY_NAMES = {
     'robos-humanoides': 'Robôs Humanoides',
     'saude-biotec': 'Saúde & Biotec',
     'saude-e-biotec': 'Saúde & Biotec',
+    'exploracao-espacial': 'Exploração Espacial',
+    'foguetes-espaco': 'Exploração Espacial',
     'startups-futuro': 'Startups & Futuro',
     'startups-e-futuro': 'Startups & Futuro',
 }

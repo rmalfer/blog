@@ -162,7 +162,9 @@ def _parse_highlighted_words(headline: str, headline_marked: str = '') -> List[T
 
     tech_pattern = re.compile(
         r'(\d+%?|\bIA\b|\bIAs\b|\bLLMs?\b|\bGPT[-\w.]*|\bClaude\b|\bGemini\b|\bOllama\b|'
-        r'\bOpenAI\b|\bLiDAR\b|\bhumanoides?\b|\brobôs?\b|\bUS\$\b|\bGPU\b|\bprodução\b)',
+        r'\bOpenAI\b|\bLiDAR\b|\bhumanoides?\b|\brobôs?\b|\bUS\$\b|\bGPU\b|\bprodução\b|'
+        r'\bSpaceX\b|\bNASA\b|\bStarship\b|\bStarlink\b|\bfoguetes?\b|\bsatélites?\b|\bórbita\b|\bMarte\b|'
+        r'\bDNA\b|\bCRISPR\b|\bRNA\b|\bvacinas?\b|\bcélulas?\b|\bcâncer\b|\bAlzheimer\b|\bbiotec\w*)',
         flags=re.I,
     )
     flagged = [bool(tech_pattern.search(w)) for w in plain_words]

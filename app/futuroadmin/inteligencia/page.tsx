@@ -1541,6 +1541,8 @@ export default function InteligenciaAdminPage() {
                   <option value="all">Todas editorias</option>
                   <option value="inteligencia-artificial">Inteligência Artificial</option>
                   <option value="robos-humanoides">Robôs Humanoides</option>
+                  <option value="saude-biotec">Saúde & Biotec</option>
+                  <option value="exploracao-espacial">Exploração Espacial</option>
                 </select>
                 <select
                   value={compPlatFilter}
@@ -1735,6 +1737,7 @@ export default function InteligenciaAdminPage() {
                     <option value="inteligencia-artificial">IA</option>
                     <option value="robos-humanoides">Robôs Humanoides</option>
                     <option value="saude-biotec">Saúde & Biotec</option>
+                    <option value="exploracao-espacial">Exploração Espacial</option>
                     <option value="startups-futuro">Startups & Futuro</option>
                   </select>
                 </div>

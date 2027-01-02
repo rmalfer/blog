@@ -37,7 +37,7 @@ export default function SobrePage() {
           O <strong>Um Futuro Próximo</strong> (<a href="https://umfuturoproximo.com.br">umfuturoproximo.com.br</a>) é uma publicação digital independente em língua portuguesa criada para preencher a lacuna entre comunicados de marketing superficial e artigos acadêmicos inacessíveis. Nosso foco está na engenharia real, nos custos operacionais, nos limites técnicos e no impacto prático das tecnologias emergentes no Brasil e no mundo.
         </p>
         <p>
-          Nossos guias, comparativos e ensaios cobrem quatro grandes frentes tecnológicas, além da curadoria de dossiês na <Link href="/categoria/especial">Área Especial</Link>:
+          Nossos guias, comparativos e ensaios cobrem cinco grandes frentes tecnológicas, além da curadoria de dossiês na <Link href="/categoria/especial">Área Especial</Link>:
         </p>
         <ul>
           <li>
@@ -48,6 +48,9 @@ export default function SobrePage() {
           </li>
           <li>
             <strong><Link href="/categoria/saude-biotec">Saúde & Biotecnologia</Link>:</strong> Cobertura estritamente voltada à <em>engenharia computacional, bioinformática, qualidade de software médico e governança de dados sob a LGPD</em> — sempre com caráter informativo e educacional, sem substituir orientação médica profissional.
+          </li>
+          <li>
+            <strong><Link href="/categoria/exploracao-espacial">Exploração Espacial</Link>:</strong> Lançamentos orbitais, foguetes reutilizáveis, constelações de satélites, propulsão aeroespacial, missões lunares e marcianas, além da economia da órbita terrestre baixa.
           </li>
           <li>
             <strong><Link href="/categoria/startups-futuro">Startups & Futuro</Link>:</strong> Unit economics de produtos de IA, infraestrutura de data centers e matriz energética brasileira, soberania de dados, arquitetura de software em escala e governança corporativa.

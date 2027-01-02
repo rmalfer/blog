@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Metadata } from 'next';
-import { ArrowLeft, Bot, Cpu, HeartPulse, Rocket, Sparkles } from 'lucide-react';
+import { ArrowLeft, Bot, Cpu, HeartPulse, Rocket, Sparkles, TrendingUp } from 'lucide-react';
 
 export const metadata: Metadata = {
   title: 'Página não encontrada',
@@ -59,18 +59,25 @@ export default function NotFound() {
               <span>Robôs Humanoides</span>
             </Link>
             <Link
-              href="/categoria/startups-futuro"
-              className="flex items-center gap-2.5 p-3 rounded-xl bg-neutral-50 hover:bg-emerald-50 border border-neutral-200 hover:border-emerald-300 text-sm font-bold text-neutral-900 transition-colors"
-            >
-              <Rocket className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Startups & Futuro</span>
-            </Link>
-            <Link
               href="/categoria/saude-biotec"
               className="flex items-center gap-2.5 p-3 rounded-xl bg-neutral-50 hover:bg-emerald-50 border border-neutral-200 hover:border-emerald-300 text-sm font-bold text-neutral-900 transition-colors"
             >
               <HeartPulse className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Saúde & Biotec</span>
+            </Link>
+            <Link
+              href="/categoria/exploracao-espacial"
+              className="flex items-center gap-2.5 p-3 rounded-xl bg-neutral-50 hover:bg-emerald-50 border border-neutral-200 hover:border-emerald-300 text-sm font-bold text-neutral-900 transition-colors"
+            >
+              <Rocket className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Exploração Espacial</span>
+            </Link>
+            <Link
+              href="/categoria/startups-futuro"
+              className="flex items-center gap-2.5 p-3 rounded-xl bg-neutral-50 hover:bg-emerald-50 border border-neutral-200 hover:border-emerald-300 text-sm font-bold text-neutral-900 transition-colors"
+            >
+              <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Startups & Futuro</span>
             </Link>
             <Link
               href="/categoria/especial"

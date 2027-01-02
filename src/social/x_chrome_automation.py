@@ -1683,10 +1683,10 @@ def publish_batch_to_x(
     x_handle = (social_cfg.get('x_handle') or '@umfuturoproximo').strip()
 
     cdp: Optional[NativeChromeCDP] = None
-    need_browser = (not dry_run) or (not skip_scrape)
+    need_browser_before_preview = not skip_scrape
 
     try:
-        if need_browser:
+        if need_browser_before_preview:
             cdp = NativeChromeCDP(profile_dir=profile_dir or CHROME_PROFILE_DIR, port=port)
             cdp.launch_or_attach(start_url='https://x.com/home')
             ensure_logged_in(cdp, expected_handle=x_handle.lstrip('@'))
@@ -1792,7 +1792,14 @@ def publish_batch_to_x(
                     for line in entry['copy']['main_text'].splitlines():
                         print(f"   | {line}")
 
-        assert cdp is not None
+        # Só conecta/abre o Chrome DEPOIS da confirmação (evita queda de WebSocket por espera no prompt)
+        if cdp is None:
+            cdp = NativeChromeCDP(profile_dir=profile_dir or CHROME_PROFILE_DIR, port=port)
+            cdp.launch_or_attach(start_url='https://x.com/home')
+            ensure_logged_in(cdp, expected_handle=x_handle.lstrip('@'))
+        else:
+            cdp.ensure_connected()
+
         _warmup_home_feed(cdp)
 
         history = load_social_history()
@@ -1808,6 +1815,7 @@ def publish_batch_to_x(
             print(f"\n📤 [{idx}/{len(prepared_batch)}] Publicando: {it['title']}")
 
             try:
+                cdp.ensure_connected()
                 res = publish_single_post_via_chrome(
                     cdp=cdp,
                     text=cp['main_text'],

@@ -79,8 +79,8 @@ def default_shows_config(
             'subtitle': 'O que hoje parece ficção, amanhã é manchete — IA, Robótica Humanoide e Deep Tech',
             'description': (
                 'O que hoje parece ficção, amanhã é manchete. Análises técnicas, giros de notícias '
-                'e dossiês aprofundados sobre Inteligência Artificial, Robôs Humanoides, Biotecnologia '
-                'e Tecnologias Emergentes, com apresentação e curadoria editorial de Riccardo Malfer. '
+                'e dossiês aprofundados sobre Inteligência Artificial, Robôs Humanoides, Biotecnologia, '
+                'Exploração Espacial e Tecnologias Emergentes, com apresentação e curadoria editorial de Riccardo Malfer. '
                 f'Leia as reportagens completas em {site}'
             ),
             'author': 'Riccardo Malfer',
@@ -385,7 +385,7 @@ def preselect_articles_for_podcast(
 ) -> Dict[str, Any]:
     """
     Classifica e pré-seleciona matérias publicadas ainda não cobertas no podcast:
-    - `next_radar_batch`: 3 a 4 matérias recentes diversificando editorias (IA, Robôs, Startups, Biotec)
+    - `next_radar_batch`: 3 a 4 matérias recentes diversificando editorias (IA, Robôs, Saúde & Biotec, Exploração Espacial, Startups)
       para o giro de notícias a cada 3 dias.
     - `deep_dive_candidates`: Guias técnicos densos (>= 950 palavras) ideais para episódios individuais.
     - `pending_article_audiobooks`: Artigos publicados que ainda não possuem player de áudio embutido.

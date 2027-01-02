@@ -65,7 +65,7 @@ export function buildArticlesRssXml(options: {
     articles,
     feedUrl,
     title = 'Um Futuro Próximo — Inteligência Artificial, Robôs Humanoides & Tecnologias Emergentes',
-    description = 'Reportagens, guias técnicos e análises sobre Inteligência Artificial, Robótica Humanoide, Saúde & Biotec e Startups. Editado por Riccardo Malfer.',
+    description = 'Reportagens, guias técnicos e análises sobre Inteligência Artificial, Robótica Humanoide, Saúde & Biotec, Exploração Espacial e Startups. Editado por Riccardo Malfer.',
     siteLink = SITE_URL,
   } = options;
 

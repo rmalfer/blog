@@ -41,7 +41,7 @@ export default function TermosPage() {
 
         <h2>1. Objeto e Natureza do Portal</h2>
         <p>
-          O <strong>Um Futuro Próximo</strong> é um veículo independente de jornalismo digital e análise tecnológica dedicado à cobertura de Inteligência Artificial, Robôs Humanoides, Saúde & Biotecnologia e Startups. Todo o conteúdo disponibilizado tem caráter estritamente informativo, jornalístico e educacional.
+          O <strong>Um Futuro Próximo</strong> é um veículo independente de jornalismo digital e análise tecnológica dedicado à cobertura de Inteligência Artificial, Robôs Humanoides, Saúde & Biotecnologia, Exploração Espacial e Startups. Todo o conteúdo disponibilizado tem caráter estritamente informativo, jornalístico e educacional.
         </p>
 
         <h2>2. Propriedade Intelectual e Citações</h2>

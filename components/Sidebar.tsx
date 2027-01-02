@@ -11,12 +11,12 @@ interface SidebarProps {
 const CURATED_TOPICS = [
   'Inteligência Artificial',
   'Robôs Humanoides',
+  'Saúde & Biotec',
+  'Exploração Espacial',
   'Ollama',
   'Agentes',
-  'RAG',
   'Startups',
-  'Data Centers',
-  'LGPD',
+  'SpaceX',
   'Automação',
 ];
 

@@ -320,7 +320,22 @@ class NativeChromeCDP:
             except Exception:
                 pass
 
-    def send(self, method: str, params: Optional[Dict[str, Any]] = None, timeout: float = 30.0) -> Dict[str, Any]:
+    def ensure_connected(self) -> None:
+        """Verifica se o WebSocket CDP está vivo; se caiu (ex.: WinError 10053 / ociosidade), reconecta."""
+        if self._ws is not None:
+            try:
+                self._raw_send('Runtime.evaluate', {'expression': '1', 'returnByValue': True}, timeout=5.0)
+                return
+            except Exception as err:
+                logger.info("🔄 Conexão CDP caiu (%s). Reconectando ao Chrome...", err)
+                try:
+                    self._ws.close()
+                except Exception:
+                    pass
+                self._ws = None
+        self.launch_or_attach(start_url='https://x.com/home')
+
+    def _raw_send(self, method: str, params: Optional[Dict[str, Any]] = None, timeout: float = 30.0) -> Dict[str, Any]:
         if self._ws is None:
             raise CDPError("Conexão CDP não inicializada.")
         self._msg_id += 1
@@ -343,6 +358,35 @@ class NativeChromeCDP:
                 return msg.get('result') or {}
             # Eventos assíncronos são ignorados enquanto aguardamos a resposta do comando.
         raise TimeoutError(f"Timeout aguardando resposta CDP para {method}")
+
+    def send(self, method: str, params: Optional[Dict[str, Any]] = None, timeout: float = 30.0) -> Dict[str, Any]:
+        try:
+            return self._raw_send(method, params=params, timeout=timeout)
+        except (OSError, ConnectionError, Exception) as err:
+            # Não faz retry em erros lógicos do próprio protocolo CDP
+            if isinstance(err, CDPError):
+                raise
+            err_name = type(err).__name__.lower()
+            err_msg = str(err).lower()
+            is_conn_drop = (
+                isinstance(err, (OSError, ConnectionError))
+                or 'websocket' in err_name
+                or '10053' in err_msg
+                or '10054' in err_msg
+                or 'closed' in err_msg
+                or 'broken pipe' in err_msg
+            )
+            if not is_conn_drop:
+                raise
+            logger.warning("🔄 Conexão CDP interrompida em %s (%s). Reconectando automaticamente...", method, err)
+            try:
+                if self._ws is not None:
+                    self._ws.close()
+            except Exception:
+                pass
+            self._ws = None
+            self.launch_or_attach(start_url='https://x.com/home')
+            return self._raw_send(method, params=params, timeout=timeout)
 
     def eval_js(self, expression: str, await_promise: bool = True, timeout: float = 30.0) -> Any:
         res = self.send(

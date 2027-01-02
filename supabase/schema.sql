@@ -65,6 +65,7 @@ INSERT INTO public.categories (name, slug, description) VALUES
 ('Inteligência Artificial', 'inteligencia-artificial', 'Notícias, avanços e pesquisas sobre LLMs, modelos cognitivos e agentes autônomos'),
 ('Robôs Humanoides', 'robos-humanoides', 'Robótica corporal, humanoides bípedes e automação industrial e doméstica'),
 ('Saúde & Biotec', 'saude-biotec', 'Inovações em medicina diagnóstica, biotecnologia e IA aplicada à longevidade'),
+('Exploração Espacial', 'exploracao-espacial', 'Lançamentos orbitais, foguetes reutilizáveis, satélites, missões espaciais e engenharia aeroespacial'),
 ('Startups & Futuro', 'startups-futuro', 'Novos investimentos, tendências emergentes e ecossistema global de tecnologia'),
 ('Especial', 'especial', 'Artigos autorais, ensaios e vídeos exclusivos por Riccardo Malfer')
 ON CONFLICT (slug) DO UPDATE SET

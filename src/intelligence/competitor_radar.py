@@ -439,7 +439,9 @@ def _fetch_google_trends_tech() -> List[Dict[str, Any]]:
         tech_terms = (
             'ia', 'ai', 'gpt', 'google', 'apple', 'nvidia', 'tesla', 'robô', 'robot', 'meta',
             'whatsapp', 'chip', 'openai', 'claude', 'gemini', 'deepseek', 'elon', 'microsoft',
-            'samsung', 'ciência', 'nasa', 'dados', 'cyber', 'android', 'iphone', 'startup',
+            'samsung', 'ciência', 'nasa', 'spacex', 'starship', 'starlink', 'foguete', 'satélite',
+            'marte', 'lua', 'dados', 'cyber', 'android', 'iphone', 'startup',
+            'vacina', 'biotec', 'genoma', 'dna', 'câncer', 'alzheimer', 'saúde', 'medicina',
         )
         for item in trending[:40]:
             kw = getattr(item, 'keyword', None) or (item.get('keyword') if isinstance(item, dict) else str(item))
@@ -448,7 +450,15 @@ def _fetch_google_trends_tech() -> List[Dict[str, Any]]:
             kw_str = str(kw).strip()
             vol = getattr(item, 'volume', 0) or 0
             if any(t in kw_str.lower() for t in tech_terms):
-                cat = 'robos-humanoides' if any(r in kw_str.lower() for r in ('robô', 'robot', 'tesla', 'optimus')) else 'inteligencia-artificial'
+                low_kw = kw_str.lower()
+                if any(r in low_kw for r in ('robô', 'robot', 'tesla', 'optimus')):
+                    cat = 'robos-humanoides'
+                elif any(s in low_kw for s in ('nasa', 'spacex', 'starship', 'starlink', 'foguete', 'satélite', 'marte', 'lua', 'espacial')):
+                    cat = 'exploracao-espacial'
+                elif any(h in low_kw for h in ('vacina', 'biotec', 'genoma', 'dna', 'câncer', 'alzheimer', 'saúde', 'medicina')):
+                    cat = 'saude-biotec'
+                else:
+                    cat = 'inteligencia-artificial'
                 trends_found.append({
                     'topic': kw_str,
                     'category_slug': cat,

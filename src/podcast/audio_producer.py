@@ -83,7 +83,7 @@ def build_trailer_script() -> str:
         "Olá! Aqui é Riccardo Malfer, e este é o podcast oficial do portal Um Futuro Próximo.\n\n"
         "O que hoje parece ficção científica, amanhã já é manchete, e código rodando em produção. "
         "Aqui no programa, nós vamos direto ao que realmente importa na fronteira da inteligência artificial, "
-        "dos robôs humanoides, da biotecnologia e da engenharia de software moderna. "
+        "dos robôs humanoides, da biotecnologia, da exploração espacial e da engenharia de software moderna. "
         "Sem exageros de marketing, e sem promessas vazias.\n\n"
         "Toda semana, você acompanha dois formatos pensados para caber na sua rotina. "
         "De três em três dias, entra no ar o Radar Um Futuro Próximo, conectando os avanços mais quentes do mercado. "

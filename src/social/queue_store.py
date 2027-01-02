@@ -295,7 +295,7 @@ class SocialQueueStore:
 
     def sync_candidates(
         self,
-        limit_articles: int = 45,
+        limit_articles: int = 65,
         limit_ig: int = 25,
         scan_instagram: bool = True,
     ) -> Dict[str, Any]:

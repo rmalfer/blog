@@ -17,8 +17,9 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: '1', name: 'Inteligência Artificial', slug: 'inteligencia-artificial', description: 'Modelos cognitivos, LLMs e IA generativa', created_at: new Date().toISOString() },
   { id: '2', name: 'Robôs Humanoides', slug: 'robos-humanoides', description: 'Automação corporal, robôs bípedes e IA corporificada', created_at: new Date().toISOString() },
   { id: '3', name: 'Saúde & Biotec', slug: 'saude-biotec', description: 'Medicina diagnóstica e biologia computacional', created_at: new Date().toISOString() },
-  { id: '4', name: 'Startups & Futuro', slug: 'startups-futuro', description: 'Novos mercados, tendências e investimentos', created_at: new Date().toISOString() },
-  { id: '5', name: 'Especial', slug: 'especial', description: 'Artigos autorais, ensaios e vídeos exclusivos por Riccardo Malfer', created_at: new Date().toISOString() },
+  { id: '4', name: 'Exploração Espacial', slug: 'exploracao-espacial', description: 'Lançamentos orbitais, foguetes reutilizáveis, satélites e missões espaciais', created_at: new Date().toISOString() },
+  { id: '5', name: 'Startups & Futuro', slug: 'startups-futuro', description: 'Novos mercados, tendências e investimentos', created_at: new Date().toISOString() },
+  { id: '6', name: 'Especial', slug: 'especial', description: 'Artigos autorais, ensaios e vídeos exclusivos por Riccardo Malfer', created_at: new Date().toISOString() },
 ];
 
 export async function getPublishedArticles(options: {

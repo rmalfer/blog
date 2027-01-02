@@ -10,6 +10,7 @@ const NAV_LINKS = [
   { label: 'Inteligência Artificial', href: '/categoria/inteligencia-artificial', isSpecial: false },
   { label: 'Robôs Humanoides', href: '/categoria/robos-humanoides', isSpecial: false },
   { label: 'Saúde & Biotec', href: '/categoria/saude-biotec', isSpecial: false },
+  { label: 'Exploração Espacial', href: '/categoria/exploracao-espacial', isSpecial: false },
   { label: 'Startups & Futuro', href: '/categoria/startups-futuro', isSpecial: false },
   { label: 'Especial', href: '/categoria/especial', isSpecial: true },
   { label: 'Podcast', href: '/podcast', isSpecial: false },
@@ -167,7 +168,7 @@ export function Header() {
         )}
 
         {/* Desktop Category Nav Bar */}
-        <nav className="hidden lg:flex items-center gap-8 py-3 border-t border-neutral-100 text-sm font-bold tracking-tight uppercase">
+        <nav className="hidden lg:flex items-center gap-5 xl:gap-6 py-3 border-t border-neutral-100 text-[13px] xl:text-sm font-bold tracking-tight uppercase whitespace-nowrap">
           {NAV_LINKS.map((link) => {
             const isActive = pathname === link.href;
             return (

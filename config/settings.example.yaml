@@ -23,6 +23,18 @@ sources:
     spreadsheet_id: "1RAiO7u8r9IpOW6B4-5sI5rx2aM5TcN9PrlacRjynD5Y"
     sheet_name: "Página1"
 
+  - id: "sheet_saude"
+    category_name: "Saúde & Biotec"
+    category_slug: "saude-biotec"
+    spreadsheet_id: "1Mg9CFtpQ05hSzfru_D8JiZmF763iWE6tlMVfhXFPfj8"
+    sheet_name: "Página1"
+
+  - id: "sheet_espaco"
+    category_name: "Exploração Espacial"
+    category_slug: "exploracao-espacial"
+    spreadsheet_id: "1wRLipOKXFkiojg6wFTFkCOnzNClS6sLOmSnsV9Ol0mw"
+    sheet_name: "Página1"
+
 ollama:
   base_url: "http://localhost:11434"
   model: "gemma4:12b"

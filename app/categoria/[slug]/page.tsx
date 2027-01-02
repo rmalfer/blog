@@ -7,7 +7,7 @@ import { SITE_URL } from '@/lib/utils';
 import { ArticleCard } from '@/components/ArticleCard';
 import { Sidebar } from '@/components/Sidebar';
 import { AdSenseSlot } from '@/components/AdSenseSlot';
-import { Cpu, Bot, HeartPulse, Rocket, Sparkles, Folder, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Cpu, Bot, HeartPulse, Rocket, Sparkles, TrendingUp, Folder, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface CategoryPageProps {
   params: Promise<{ slug: string }>;
@@ -20,7 +20,8 @@ const CATEGORY_ICONS: Record<string, any> = {
   'inteligencia-artificial': Bot,
   'robos-humanoides': Cpu,
   'saude-biotec': HeartPulse,
-  'startups-futuro': Rocket,
+  'exploracao-espacial': Rocket,
+  'startups-futuro': TrendingUp,
   'especial': Sparkles,
 };
 

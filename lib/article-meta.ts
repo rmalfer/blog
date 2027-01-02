@@ -167,6 +167,11 @@ export const PORTAL_CATEGORIES: CategoryOption[] = [
     description: 'Inovações em medicina diagnóstica, biotecnologia e IA aplicada à longevidade',
   },
   {
+    name: 'Exploração Espacial',
+    slug: 'exploracao-espacial',
+    description: 'Lançamentos orbitais, foguetes reutilizáveis, satélites, missões espaciais e engenharia aeroespacial',
+  },
+  {
     name: 'Startups & Futuro',
     slug: 'startups-futuro',
     description: 'Novos investimentos, tendências emergentes e ecossistema global de tecnologia',
@@ -429,6 +434,7 @@ const HOSTED_CATEGORY_COVERS: Record<string, string[]> = {
   'inteligencia-artificial': Array.from({ length: 10 }, (_, i) => `/images/covers/inteligencia-artificial-${i + 1}.webp`),
   'robos-humanoides': Array.from({ length: 8 }, (_, i) => `/images/covers/robos-humanoides-${i + 1}.webp`),
   'saude-biotec': Array.from({ length: 8 }, (_, i) => `/images/covers/saude-biotec-${i + 1}.webp`),
+  'exploracao-espacial': Array.from({ length: 6 }, (_, i) => `/images/covers/exploracao-espacial-${i + 1}.webp`),
   'startups-futuro': Array.from({ length: 7 }, (_, i) => `/images/covers/startups-futuro-${i + 1}.webp`),
 };
 

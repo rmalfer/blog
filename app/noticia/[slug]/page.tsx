@@ -33,10 +33,12 @@ import {
   getYouTubeThumbnailUrl,
   getYouTubeWatchUrl,
 } from '@/lib/article-meta';
-import { Clock, ExternalLink, Sparkles, ChevronRight, Play } from 'lucide-react';
+import { getAdminSession } from '@/lib/admin-auth';
+import { Clock, ExternalLink, Sparkles, ChevronRight, Play, Eye } from 'lucide-react';
 
 interface ArticlePageProps {
   params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ preview?: string }>;
 }
 
 const siteUrl = SITE_URL;
@@ -51,13 +53,26 @@ function toValidIso8601(dateStr?: string | null): string {
   }
 }
 
-export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: ArticlePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = await getArticleBySlug(slug);
+  const resolvedSearch = searchParams ? await searchParams : {};
+  const wantsPreview = resolvedSearch?.preview === '1';
+  const isAdmin = wantsPreview ? Boolean(await getAdminSession()) : false;
+  const article = await getArticleBySlug(slug, { includeInactive: isAdmin });
 
-  if (!article || article.status !== 'published') {
+  if (!article || (article.status !== 'published' && !isAdmin)) {
     return {
       title: 'Notícia indisponível',
+      robots: {
+        index: false,
+        follow: false,
+      },
+    };
+  }
+
+  if (article.status !== 'published' && isAdmin) {
+    return {
+      title: `[Prévia] ${generateSeoTitle(article)}`,
       robots: {
         index: false,
         follow: false,
@@ -116,13 +131,18 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
 
 export const revalidate = 60;
 
-export default async function ArticlePage({ params }: ArticlePageProps) {
+export default async function ArticlePage({ params, searchParams }: ArticlePageProps) {
   const { slug } = await params;
-  const article = await getArticleBySlug(slug);
+  const resolvedSearch = searchParams ? await searchParams : {};
+  const wantsPreview = resolvedSearch?.preview === '1';
+  const isAdmin = wantsPreview ? Boolean(await getAdminSession()) : false;
+  const article = await getArticleBySlug(slug, { includeInactive: isAdmin });
 
-  if (!article || article.status !== 'published') {
+  if (!article || (article.status !== 'published' && !isAdmin)) {
     notFound();
   }
+
+  const isAdminDraftPreview = article.status !== 'published' && isAdmin;
 
   const [related, trending, recentPool] = await Promise.all([
     getRelatedArticles(article.category_slug, article.slug, 3),
@@ -258,6 +278,32 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdBreadcrumb) }}
       />
+
+      {/* Banner de Prévia Admin (somente para matérias inativas/rascunho) */}
+      {isAdminDraftPreview && (
+        <div className="mb-6 bg-amber-50 border border-amber-300 text-amber-950 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <Eye className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Modo Prévia do Admin:</strong> esta matéria está <strong>Inativa</strong> ({article.status}) e ainda não está visível para visitantes públicos.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/futuroadmin/editar/${article.id}`}
+              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-black font-extrabold uppercase tracking-wider rounded-lg transition-colors"
+            >
+              Editar Matéria
+            </Link>
+            <Link
+              href="/futuroadmin"
+              className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-white font-bold uppercase tracking-wider rounded-lg transition-colors"
+            >
+              Painel Admin
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Breadcrumb */}
       <nav

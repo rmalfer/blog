@@ -767,6 +767,9 @@ export default function AdminPage() {
                   const isActive = article.status === 'published';
                   const isSelected = selectedIds.has(article.id);
                   const isOriginal = !article.source_url;
+                  const readHref = isActive
+                    ? `/noticia/${article.slug}`
+                    : `/noticia/${article.slug}?preview=1`;
                   return (
                     <tr
                       key={article.id}
@@ -810,11 +813,33 @@ export default function AdminPage() {
                                   Vídeo
                                 </span>
                               )}
-                              <div className="font-bold text-black line-clamp-1">{article.title}</div>
+                              <Link
+                                href={readHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold text-black hover:text-emerald-600 hover:underline line-clamp-1"
+                                title={
+                                  isActive
+                                    ? 'Abrir matéria no portal (nova aba)'
+                                    : 'Pré-visualizar matéria inativa em nova aba'
+                                }
+                              >
+                                {article.title}
+                              </Link>
                             </div>
-                            <div className="text-xs text-neutral-400 font-mono line-clamp-1">
+                            <Link
+                              href={readHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-neutral-400 hover:text-emerald-600 font-mono line-clamp-1 inline-block"
+                              title={
+                                isActive
+                                  ? 'Abrir matéria no portal (nova aba)'
+                                  : 'Pré-visualizar matéria inativa em nova aba'
+                              }
+                            >
                               /noticia/{article.slug}
-                            </div>
+                            </Link>
                           </div>
                         </div>
                       </td>
@@ -874,16 +899,23 @@ export default function AdminPage() {
                         {formatDate(article.published_at)}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap text-right space-x-1">
-                        {isActive && (
-                          <Link
-                            href={`/noticia/${article.slug}`}
-                            target="_blank"
-                            className="inline-block p-1.5 text-neutral-400 hover:text-black rounded"
-                            title="Abrir no portal"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                          </Link>
-                        )}
+                        <Link
+                          href={readHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`inline-block p-1.5 rounded ${
+                            isActive
+                              ? 'text-neutral-400 hover:text-black'
+                              : 'text-amber-500 hover:text-amber-700 hover:bg-amber-50'
+                          }`}
+                          title={
+                            isActive
+                              ? 'Abrir no portal (nova aba)'
+                              : 'Ler prévia da matéria inativa (nova aba)'
+                          }
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </Link>
                         <Link
                           href={`/futuroadmin/editar/${article.id}`}
                           className="inline-block p-1.5 text-neutral-400 hover:text-emerald-600 rounded"

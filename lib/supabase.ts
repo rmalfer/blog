@@ -88,7 +88,8 @@ export async function getArticleBySlug(
   options: { includeInactive?: boolean } = {}
 ): Promise<Article | null> {
   try {
-    let query = supabase
+    const client = options.includeInactive ? supabaseAdmin : supabase;
+    let query = client
       .from('articles')
       .select('*')
       .eq('slug', slug);

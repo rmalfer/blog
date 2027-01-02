@@ -24,9 +24,13 @@ export default async function SocialLinksBioPage() {
     <div className="max-w-2xl mx-auto py-4 px-2 sm:px-0 space-y-6">
       {/* Perfil / Hero Bio Card */}
       <div className="bg-neutral-950 text-white rounded-2xl p-6 sm:p-8 border-b-4 border-emerald-500 text-center space-y-3 shadow-lg">
-        <div className="w-16 h-16 mx-auto bg-emerald-500 text-black font-black text-3xl flex items-center justify-center rounded-2xl shadow-md">
-          U
-        </div>
+        <img
+          src="/images/brand/logo.png"
+          alt="Logo Um Futuro Próximo"
+          width={68}
+          height={68}
+          className="w-16 h-16 mx-auto rounded-2xl object-cover shadow-md ring-2 ring-emerald-500/40"
+        />
         <div className="inline-flex items-center gap-1.5 bg-neutral-900 border border-neutral-800 text-emerald-400 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
           <Sparkles className="w-3.5 h-3.5" />
           <span>@umfuturoproximonews</span>

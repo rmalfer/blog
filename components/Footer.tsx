@@ -82,10 +82,14 @@ export function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-neutral-800">
           {/* Col 1: Brand & Author */}
           <div className="md:col-span-5 space-y-4">
-            <Link href="/" className="inline-flex items-center gap-3">
-              <div className="w-9 h-9 bg-emerald-500 text-black font-black text-xl flex items-center justify-center rounded">
-                U
-              </div>
+            <Link href="/" className="inline-flex items-center gap-3 group">
+              <img
+                src="/images/brand/logo.png"
+                alt="Logo Um Futuro Próximo"
+                width={40}
+                height={40}
+                className="w-10 h-10 shrink-0 rounded-lg object-cover ring-1 ring-white/15 group-hover:scale-105 transition-transform"
+              />
               <span className="text-2xl font-black tracking-tight text-white uppercase">
                 Um Futuro<span className="text-emerald-500">.</span>Próximo
               </span>

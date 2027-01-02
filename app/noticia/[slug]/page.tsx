@@ -169,7 +169,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
     ? article.image_url.startsWith('http')
       ? article.image_url
       : `${siteUrl}${article.image_url.startsWith('/') ? '' : '/'}${article.image_url}`
-    : `${siteUrl}/icon.svg`;
+    : `${siteUrl}/images/brand/og-thumbnail.png`;
 
   const articleCategories = getArticleCategories(article);
   const youtubeEmbedUrl = getYouTubeEmbedUrl(article.youtube_url);
@@ -209,7 +209,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
       url: siteUrl,
       logo: {
         '@type': 'ImageObject',
-        url: `${siteUrl}/icon.svg`,
+        url: `${siteUrl}/images/brand/logo-512.png`,
       },
     },
     mainEntityOfPage: {

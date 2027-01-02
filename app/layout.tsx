@@ -64,12 +64,21 @@ export const metadata: Metadata = {
     title: 'Um Futuro Próximo | O Futuro da Inteligência Artificial e Robótica',
     description:
       'Acompanhe os principais avanços em IA, robôs humanoides, pesquisas científicas e novas tecnologias que estão moldando o futuro.',
+    images: [
+      {
+        url: `${siteUrl}/images/brand/og-thumbnail.png`,
+        width: 1200,
+        height: 630,
+        alt: 'Um Futuro Próximo — Inteligência Artificial, Robôs Humanoides, Saúde & Biotec e Exploração Espacial',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Um Futuro Próximo | Riccardo Malfer',
     description:
-      'Portal de notícias e análises sobre Inteligência Artificial e Robôs Humanoides.',
+      'Portal de notícias e análises sobre Inteligência Artificial, Robôs Humanoides, Saúde & Biotec e Exploração Espacial.',
+    images: [`${siteUrl}/images/brand/og-thumbnail.png`],
   },
   other: {
     'geo.region': 'BR-SP',
@@ -89,7 +98,7 @@ export default function RootLayout({
     '@type': 'NewsMediaOrganization',
     name: 'Um Futuro Próximo',
     url: siteUrl,
-    logo: `${siteUrl}/icon.svg`,
+    logo: `${siteUrl}/images/brand/logo-512.png`,
     sameAs: [
       'https://www.instagram.com/umfuturoproximonews/',
       'https://www.tiktok.com/@umfuturoproximonews',
